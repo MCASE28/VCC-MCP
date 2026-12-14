@@ -61,7 +61,7 @@ VRChat 월드를 만들기 위한 Unity MCP 패키지입니다. Unity Editor가 
 
 ### VRC-3d
 
-기존 옳3d의 범용 Rust 메시 생성기와 Windows 편집기를 VRC-3d로 통합했습니다. [모델 형식 및 조작법](vrc-3d/README.md)을 참고하세요. 모델 생성 시 `Assets/VRC-3d`에 편집용 JSON과 Unity 메시가 남습니다. 씬에서 Undo를 해도 모델 파일은 유지됩니다. 패키지를 제거하면 이 임포터와 패키지의 UdonSharp 프로그램을 참조하는 오브젝트가 동작하지 않으므로 제거 전 참조를 정리하세요.
+범용 Rust 메시 생성기와 Windows 편집기를 VRC-3d로 통합했습니다. [모델 형식 및 조작법](vrc-3d/README.md)을 참고하세요. 모델 생성 시 `Assets/VRC-3d`에 편집용 JSON과 Unity 메시가 남습니다. 씬에서 Undo를 해도 모델 파일은 유지됩니다. 패키지를 제거하면 이 임포터와 패키지의 UdonSharp 프로그램을 참조하는 오브젝트가 동작하지 않으므로 제거 전 참조를 정리하세요.
 
 ## 개발과 검증
 
