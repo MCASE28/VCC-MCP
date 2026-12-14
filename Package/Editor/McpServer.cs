@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEngine;
+
+namespace VccMcp.Editor
+{
+    [InitializeOnLoad]
+    internal static class McpServer
+    {
+        internal const string Package = "io.github.mcase28.vcc-mcp";
+        const int MaxBody = 512 * 1024;
+        const string SessionHeader = "Mcp-Session-Id";
+        static readonly string[] Protocols = { "2025-11-25", "2025-06-18", "2025-03-26" };
+        static readonly string Pref = "VccMcp." + Hash128.Compute(Application.dataPath) + ".";
+        static readonly ConcurrentQueue<Action> Queue = new ConcurrentQueue<Action>();
+        static readonly Dictionary<string, Client> Clients = new Dictionary<string, Client>();
+        static volatile HttpListener listener;
+        static int active;
+        static string secret;
+
+        internal sealed class Client
+        {
+            internal string Name, Last;
+            internal int Calls;
+            internal DateTime Seen;
+        }
+
+        internal static IEnumerable<Client> Sessions => Clients.Values.Where(c => c.Seen > DateTime.UtcNow.AddMinutes(-30));
+        internal static string Error { get; private set; }
+        internal static bool Running => listener?.IsListening == true;
+        internal static int Port
+        {
+            get => EditorPrefs.GetInt(Pref + "port", 18100 + Convert.ToInt32(Pref.Substring(7, 4), 16) % 900);
+            set => EditorPrefs.SetInt(Pref + "port", Mathf.Clamp(value, 1024, 65535));
+        }
+        internal static bool Auto
+        {
+            get => EditorPrefs.GetBool(Pref + "auto", false);
+            set => EditorPrefs.SetBool(Pref + "auto", value);
+        }
+        internal static string Endpoint => $"http://127.0.0.1:{Port}/mcp/{secret}";
+
+        static McpServer()
+        {
+            secret = EditorPrefs.GetString(Pref + "key", "");
+            if (secret.Length == 0) Rotate();
+            EditorApplication.update += Pump;
+            AssemblyReloadEvents.beforeAssemblyReload += Stop;
+            EditorApplication.quitting += Stop;
+            EditorApplication.delayCall += () =>
+            {
+                if (!Application.isBatchMode && SessionState.GetBool(Pref + "running", Auto))
+                    Start();
+            };
+        }
+
+        internal static void Rotate()
+        {
+            Disconnect();
+            secret = Guid.NewGuid().ToString("N");
+            EditorPrefs.SetString(Pref + "key", secret);
+        }
+
+        internal static void Start()
+        {
+            if (Running) return;
+            try
+            {
+                Error = null;
+                var http = new HttpListener();
+                listener = http;
+                http.Prefixes.Add($"http://127.0.0.1:{Port}/");
+                http.Start();
+                string endpoint = Endpoint;
+                new Thread(() => Accept(http, endpoint)) { IsBackground = true, Name = "VCC-MCP" }.Start();
+                SessionState.SetBool(Pref + "running", true);
+            }
+            catch (Exception e)
+            {
+                Stop();
+                Error = e.Message;
+            }
+        }
+
+        static void Stop()
+        {
+            var old = listener;
+            listener = null;
+            old?.Close();
+            Clients.Clear();
+            while (Queue.TryDequeue(out _)) { }
+        }
+
+        internal static void Disconnect()
+        {
+            SessionState.SetBool(Pref + "running", false);
+            Stop();
+        }
+
+        static void Accept(HttpListener http, string endpoint)
+        {
+            while (true)
+            {
+                try
+                {
+                    if (!http.IsListening) break;
+                    var ctx = http.GetContext();
+                    if (Interlocked.Increment(ref active) > 16)
+                    {
+                        Interlocked.Decrement(ref active);
+                        Reply(ctx, 503);
+                        continue;
+                    }
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        try { Receive(http, ctx, endpoint); }
+                        catch (Exception) { Reply(ctx, 400); }
+                        finally { Interlocked.Decrement(ref active); }
+                    });
+                }
+                catch (Exception) { break; } // Listener closes during domain reload.
+            }
+        }
+
+        static void Receive(HttpListener http, HttpListenerContext ctx, string endpoint)
+        {
+            var req = ctx.Request;
+            var expected = new Uri(endpoint);
+            if (!IPAddress.IsLoopback(req.RemoteEndPoint.Address) || req.Headers["Origin"] != null ||
+                req.Headers["Host"] != expected.Authority)
+            {
+                Reply(ctx, 403);
+                return;
+            }
+            if (req.RawUrl != expected.AbsolutePath) { Reply(ctx, 404); return; }
+            if (req.HttpMethod != "POST" && req.HttpMethod != "DELETE")
+            {
+                ctx.Response.Headers["Allow"] = "POST, DELETE";
+                Reply(ctx, 405);
+                return;
+            }
+            JObject body = null;
+            if (req.HttpMethod == "POST")
+            {
+                if (!string.Equals(req.ContentType?.Split(';')[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
+                { Reply(ctx, 415); return; }
+                if (req.ContentLength64 > MaxBody) { Reply(ctx, 413); return; }
+                using var bytes = new MemoryStream();
+                var buf = new byte[8192];
+                int n;
+                while ((n = req.InputStream.Read(buf, 0, buf.Length)) > 0)
+                {
+                    if (bytes.Length + n > MaxBody) { Reply(ctx, 413); return; }
+                    bytes.Write(buf, 0, n);
+                }
+                try
+                {
+                    body = JsonConvert.DeserializeObject<JObject>(Encoding.UTF8.GetString(bytes.ToArray()),
+                        new JsonSerializerSettings { MaxDepth = 32, DateParseHandling = DateParseHandling.None });
+                    if (body == null) throw new JsonException();
+                }
+                catch (JsonException) { Reply(ctx, 400, Failure(null, -32700, "Invalid JSON")); return; }
+            }
+
+            if (Queue.Count >= 32) { Reply(ctx, 503); return; }
+            var until = DateTime.UtcNow.AddSeconds(20);
+            Queue.Enqueue(() =>
+            {
+                if (http != listener || DateTime.UtcNow > until) { Reply(ctx, 503); return; }
+                try { Dispatch(ctx, body); }
+                catch (Exception e) { Reply(ctx, 200, Failure(body?["id"], -32602, e.Message)); }
+            });
+        }
+
+        static void Pump()
+        {
+            for (int i = 0; i < 4 && Queue.TryDequeue(out var work); i++) work();
+        }
+
+        static object Failure(JToken id, int code, string message) =>
+            new { jsonrpc = "2.0", id, error = new { code, message } };
+
+        static void Dispatch(HttpListenerContext ctx, JObject msg)
+        {
+            string key = ctx.Request.Headers[SessionHeader] ?? "";
+            if (msg == null) { Reply(ctx, Clients.Remove(key) ? 200 : 404); return; }
+            var id = msg["id"];
+            string method = (string)msg["method"];
+            var args = msg["params"] as JObject ?? new JObject();
+            if ((string)msg["jsonrpc"] != "2.0" || string.IsNullOrEmpty(method))
+            { Reply(ctx, 400, Failure(id, -32600, "Invalid request")); return; }
+
+            void Result(object result) => Reply(ctx, 200, new { jsonrpc = "2.0", id, result });
+            if (method == "initialize")
+            {
+                foreach (var expired in Clients.Where(c => c.Value.Seen <= DateTime.UtcNow.AddMinutes(-30)).ToArray())
+                    Clients.Remove(expired.Key);
+                if (Clients.Count >= 64) { Reply(ctx, 503); return; }
+                string requested = (string)args["protocolVersion"];
+                string name = (string)args["clientInfo"]?["name"] ?? "MCP client";
+                key = Guid.NewGuid().ToString("N");
+                Clients.Add(key, new Client { Name = name.Substring(0, Math.Min(64, name.Length)), Seen = DateTime.UtcNow, Last = method });
+                ctx.Response.Headers[SessionHeader] = key;
+                Result(new {
+                    protocolVersion = Protocols.Contains(requested) ? requested : Protocols[0],
+                    capabilities = new { tools = new { }, resources = new { } },
+                    serverInfo = new { name = "VCC-MCP", version = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(McpServer).Assembly).version },
+                    instructions = WorldTools.Guide
+                });
+                return;
+            }
+
+            if (!Clients.TryGetValue(key, out Client client) || client.Seen <= DateTime.UtcNow.AddMinutes(-30))
+            { Reply(ctx, 404); return; }
+            string protocol = ctx.Request.Headers["MCP-Protocol-Version"];
+            if (protocol != null && !Protocols.Contains(protocol)) { Reply(ctx, 400); return; }
+            client.Seen = DateTime.UtcNow;
+            client.Last = method;
+            if (id == null) { Reply(ctx, 202); return; }
+            switch (method)
+            {
+                case "ping": Result(new { }); break;
+                case "tools/list": Result(new { tools = WorldTools.Catalog }); break;
+                case "tools/call":
+                    string tool = (string)args["name"];
+                    client.Calls++;
+                    client.Last = tool;
+                    try
+                    {
+                        var output = WorldTools.Call(tool, args["arguments"] as JObject ?? new JObject());
+                        Result(new { content = new[] { new { type = "text", text = JsonConvert.SerializeObject(output) } } });
+                    }
+                    catch (Exception e)
+                    {
+                        Result(new { isError = true, content = new[] { new { type = "text", text = e.Message } } });
+                    }
+                    break;
+                case "resources/list":
+                    Result(new { resources = new[] { new { uri = "vcc-mcp://world/guide", name = "VRChat Worlds and UdonSharp", mimeType = "text/plain" } } });
+                    break;
+                case "resources/templates/list": Result(new { resourceTemplates = new object[0] }); break;
+                case "resources/read":
+                    if ((string)args["uri"] != "vcc-mcp://world/guide") throw new ArgumentException("Unknown resource");
+                    Result(new { contents = new[] { new { uri = "vcc-mcp://world/guide", mimeType = "text/plain", text = WorldTools.Guide } } });
+                    break;
+                default: Reply(ctx, 200, Failure(id, -32601, "Unknown method")); break;
+            }
+        }
+
+        static void Reply(HttpListenerContext ctx, int status, object result = null)
+        {
+            try
+            {
+                byte[] data = result == null ? Array.Empty<byte>() : Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(result));
+                var res = ctx.Response;
+                res.StatusCode = status;
+                res.ContentType = "application/json";
+                res.ContentLength64 = data.Length;
+                res.KeepAlive = false;
+                res.Close(data, false);
+            }
+            catch (Exception) { /* The client may already have disconnected. */ }
+        }
+    }
+}

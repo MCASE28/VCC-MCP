@@ -1,0 +1,9 @@
+{
+  "name": "VccMcp.World",
+  "references": ["UdonSharp.Runtime", "VRC.SDK3", "VRC.Udon"],
+  "defineConstraints": ["VCC_MCP_WORLD", "!VCC_MCP_AVATAR"],
+  "versionDefines": [
+    { "name": "com.vrchat.worlds", "expression": "3.10.0", "define": "VCC_MCP_WORLD" },
+    { "name": "com.vrchat.avatars", "expression": "", "define": "VCC_MCP_AVATAR" }
+  ]
+}

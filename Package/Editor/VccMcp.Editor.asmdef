@@ -1,0 +1,10 @@
+{
+  "name": "VccMcp.Editor",
+  "references": ["VccMcp.World", "UdonSharp.Runtime", "UdonSharp.Editor", "VRC.SDK3", "VRC.Udon", "VRC.Udon.Editor"],
+  "includePlatforms": ["Editor"],
+  "defineConstraints": ["VCC_MCP_WORLD", "!VCC_MCP_AVATAR"],
+  "versionDefines": [
+    { "name": "com.vrchat.worlds", "expression": "3.10.0", "define": "VCC_MCP_WORLD" },
+    { "name": "com.vrchat.avatars", "expression": "", "define": "VCC_MCP_AVATAR" }
+  ]
+}

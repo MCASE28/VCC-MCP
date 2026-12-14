@@ -1,0 +1,9 @@
+/test-project/
+/dist/
+/vrc-3d/target/
+/Package/Tools~/*.exe
+__pycache__/
+*.log
+*.user
+.vs/
+.idea/
