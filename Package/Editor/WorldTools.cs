@@ -22,8 +22,10 @@ namespace VccMcp.Editor
             "Only on explicit world setup requests use world_setup to add the SDK world prefab. Work in Edit Mode. " +
             "Positions and Euler angles are local to parent, in metres and degrees. Imported prefabs stay linked. " +
             "Use world_interaction for local buttons, trigger zones and seats. No networking is implied. " +
-            "For custom UdonSharp, compile a project script and its program asset first, then use world_udon. " +
-            "Check world_validate, save only when requested, test in ClientSim and verify multiplayer in VRChat.";
+            "After script changes use world_compile, then world_udon for compiled programs. " +
+            "For queued operations call world_status with waitFor set to the job id until job.status is succeeded or failed. " +
+            "Retry status after a domain reload. Check world_console on failures. " +
+            "Check world_validate, save only when requested, test with world_play in ClientSim and verify multiplayer in VRChat.";
 
         static readonly Dictionary<string, JObject> Tools = new Dictionary<string, JObject>();
         internal static IEnumerable<JObject> Catalog => Tools.Values;
@@ -34,7 +36,12 @@ namespace VccMcp.Editor
         static WorldTools()
         {
             const string pose = " name parent position rotation scale";
-            Define("world_status", "Active project, scene, SDK, readiness and descriptor count.");
+            Define("world_status", "Active world, editor, ClientSim and last job. Optional waitFor job id waits up to 5s per poll.", "waitFor");
+            Define("world_refresh", "Import changed project assets in Edit Mode. Returns a job. Use world_compile for a full script check.");
+            Define("world_compile", "Queue C# compilation after refresh, then UdonSharp (all, default). udonsharp alone uses already imported scripts.", "scope");
+            Define("world_console", "Latest editor and ClientSim logs since package load, chronological. Optional level, query, after sequence, stackTrace, limit (1-100, default 30).", "level query after stackTrace limit");
+            Define("world_play", "Start or stop local ClientSim without saving, or check status. Poll world_status for transitions.", "action!");
+            Define("world_screenshot", "Return a PNG of the scene or game view. maxSize limits the longer edge (128-2048, default 1280). Reports camera fallback.", "view! maxSize");
             Define("world_setup", "Add the SDK VRCWorld prefab at position in a scene with no descriptor.", "position");
             Define("world_find", "Find world objects by name substring or exact component name, including inactive. Up to 100 per page.", "query component offset");
             Define("world_inspect", "Inspect a world object, transform, prefab and component data.", "id!");
@@ -57,7 +64,7 @@ namespace VccMcp.Editor
             {
                 string key = item.TrimEnd('!');
                 if (item.EndsWith("!")) required.Add(key);
-                props[key] = Field(key);
+                props[key] = Field(key, name);
             }
             Tools[name] = new JObject {
                 ["name"] = name, ["description"] = description,
@@ -67,7 +74,7 @@ namespace VccMcp.Editor
             };
         }
 
-        static JObject Field(string key)
+        static JObject Field(string key, string tool = null)
         {
             JObject Type(string type) => new JObject { ["type"] = type };
             JObject Choice(params string[] values) => new JObject { ["type"] = "string", ["enum"] = new JArray(values) };
@@ -78,7 +85,15 @@ namespace VccMcp.Editor
                 case "active": case "trigger": case "restoreOnExit": case "baked": return Type("boolean");
                 case "position": case "rotation": case "scale": case "size": case "exit": case "color":
                     return new JObject { ["type"] = "array", ["items"] = Type("number"), ["minItems"] = 3, ["maxItems"] = 3 };
-                case "action": return Choice("toggle", "show", "hide", "teleport", "audio", "seat");
+                case "action": return tool == "world_play" ? Choice("start", "stop", "status") :
+                    Choice("toggle", "show", "hide", "teleport", "audio", "seat");
+                case "scope": return Choice("all", "csharp", "udonsharp");
+                case "view": return Choice("scene", "game");
+                case "level": return Choice("all", "info", "warning", "error");
+                case "stackTrace": return Type("boolean");
+                case "after": case "limit": case "maxSize":
+                    return new JObject { ["type"] = "integer", ["minimum"] = key == "maxSize" ? 128 : key == "limit" ? 1 : 0,
+                        ["maximum"] = key == "maxSize" ? 2048 : key == "limit" ? 100 : int.MaxValue };
                 case "shape": return Choice("empty", "cube", "sphere", "capsule", "cylinder", "plane", "quad");
                 case "kind": return Choice("model", "material", "audio", "prefab");
                 case "fields": return Type("object");
@@ -118,7 +133,10 @@ namespace VccMcp.Editor
                     Require(value is JArray && value.Count() >= (int)schema["minItems"] && value.Count() <= (int)schema["maxItems"]);
                     foreach (var item in value) Check((JObject)schema["items"], item, key);
                     break;
-                case "integer": Require(value.Type == JTokenType.Integer && (long)value >= int.MinValue && (long)value <= int.MaxValue); break;
+                case "integer":
+                    Require(value.Type == JTokenType.Integer && (long)value >= ((int?)schema["minimum"] ?? int.MinValue)
+                        && (long)value <= ((int?)schema["maximum"] ?? int.MaxValue));
+                    break;
                 case "number": Require((value.Type == JTokenType.Float || value.Type == JTokenType.Integer) && Math.Abs((double)value) <= 1000000); break;
                 case "boolean": Require(value.Type == JTokenType.Boolean); break;
                 case "string":
@@ -132,17 +150,28 @@ namespace VccMcp.Editor
         {
             if (name == null || !Tools.TryGetValue(name, out var tool)) throw new ArgumentException("Unknown world tool");
             Check((JObject)tool["inputSchema"], args, name);
-            bool ready = !EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling &&
-                         !EditorApplication.isUpdating && PrefabStageUtility.GetCurrentPrefabStage() == null &&
-                         Scene.IsValid() && Scene.isLoaded && !EditorSceneManager.IsPreviewScene(Scene);
-            var worlds = ready ? Objects.SelectMany(go => go.GetComponents<VRCSceneDescriptor>()).ToArray() : Array.Empty<VRCSceneDescriptor>();
+            if (name == "world_console") return EditorLogs.Read(args);
+            if (name == "world_play" && (string)args["action"] != "start")
+                return EditorJobs.Play((string)args["action"]);
+            bool loaded = !EditorApplication.isCompiling && !EditorApplication.isUpdating &&
+                          PrefabStageUtility.GetCurrentPrefabStage() == null && Scene.IsValid() &&
+                          Scene.isLoaded && !EditorSceneManager.IsPreviewScene(Scene);
+            bool ready = loaded && !EditorJobs.Busy && !EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode;
+            var worlds = loaded ? Objects.SelectMany(go => go.GetComponents<VRCSceneDescriptor>()).ToArray() : Array.Empty<VRCSceneDescriptor>();
+            if (name == "world_status" && args["waitFor"] != null && (string)args["waitFor"] != EditorJobs.Current?.id)
+                throw new ArgumentException("Unknown or superseded job. Call world_status without waitFor.");
             if (name == "world_status") return new {
                 project = Path.GetFileName(Directory.GetCurrentDirectory()), unity = Application.unityVersion,
                 sdk = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.vrchat.worlds/package.json")?.version,
                 scene = Scene.path, dirty = Scene.isDirty, descriptors = worlds.Length, ready,
-                canEdit = ready && worlds.Length == 1
+                canEdit = ready && worlds.Length == 1,
+                compiling = EditorApplication.isCompiling, updating = EditorApplication.isUpdating,
+                csharpFailed = EditorUtility.scriptCompilationFailed, play = EditorJobs.PlayStatus(), job = EditorJobs.Current
             };
-            if (!ready) throw new InvalidOperationException("Wait for Edit Mode with a loaded scene. Exit Prefab Mode first.");
+            if (name == "world_screenshot" && loaded && !EditorJobs.Busy && worlds.Length == 1)
+                return ViewCapture.Take((string)args["view"], (int?)args["maxSize"] ?? 1280);
+            if (!ready) throw new InvalidOperationException("Wait for idle Edit Mode with a loaded scene. Exit Prefab Mode first.");
+            if (name == "world_refresh" || name == "world_compile") return EditorJobs.Start(name, (string)args["scope"]);
             if (name == "world_setup")
             {
                 if (worlds.Length != 0) throw new InvalidOperationException("World descriptor already present.");
@@ -151,6 +180,7 @@ namespace VccMcp.Editor
 
             switch (name)
             {
+                case "world_play": return EditorJobs.Play("start");
                 case "world_find":
                     var matches = Objects.Where(go => Matches(go.name, args) && (args["component"] == null ||
                         go.GetComponents<Component>().Any(c => c && c.GetType().Name == (string)args["component"])));

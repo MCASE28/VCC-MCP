@@ -39,7 +39,7 @@ Unity에서 월드 프로젝트를 열 때마다 서버가 자동으로 시작�
 각 프로젝트는 별도의 포트와 임의 키가 포함된 URL을 사용합니다. 접속은 127.0.0.1로 한정되며 브라우저 Origin이 붙은 요청은 거부됩니다. 자동 설정은 프로젝트 파일만 갱신하며 기존 파일을 `Library/VCC-MCP`에 백업합니다. **설정 파일과 연결 URL에 키가 있으므로 공유하거나 커밋하지 마세요.** 기존 파일을 공유하고 있다면 복사 기능으로 개인 설정에 등록하세요.
 
 - 포트 충돌 시 서버를 정지하고 포트를 바꾼 뒤 자동 설정을 다시 적용합니다. 키 재발급 후에도 같은 절차가 필요합니다.
-- 30분간 요청이 없거나 Unity가 도메인을 다시 로드하면 MCP 세션을 다시 연결해야 할 수 있습니다.
+- 30분간 요청이 없으면 MCP 세션이 만료됩니다. Unity 도메인 재로드 중에는 서버가 잠시 연결을 닫고 같은 에디터 세션의 클라이언트와 작업 상태를 복원합니다. 연결이 끊기면 잠시 후 상태를 다시 조회하세요.
 - 수동 편집한 항목이나 주석이 있는 JSON 파일은 자동 병합이 중단될 수 있습니다. **복사**로 설정을 직접 병합할 수 있습니다.
 - Unity 컴파일 오류가 발생하면 먼저 Console의 첫 오류를 확인하세요. UdonSharp에서 `String conversion error`가 발생하면 영문 프로젝트 경로에서 재현되는지 확인하세요.
 
@@ -55,12 +55,28 @@ Unity에서 월드 프로젝트를 열 때마다 서버가 자동으로 시작�
 | `world_udon` | 컴파일된 프로젝트 UdonSharp 프로그램을 연결하고 선언된 public 필드 설정 |
 | `world_batch` | 배치·변형·조명·상호작용을 최대 25개씩 한 번의 Undo로 묶음. 중간 실패 시 되돌림 |
 | `world_validate`, `world_save` | 누락된 참조 등 기본 검사, 명시적 씬 저장 |
+| `world_refresh` | Edit Mode에서 변경된 프로젝트 파일을 AssetDatabase로 가져오기 |
+| `world_compile` | 기본 `scope="all"`은 변경 사항 가져오기, C# 컴파일, 도메인 재로드 대기, UdonSharp 컴파일 순으로 진행. `csharp`는 C#까지만, `udonsharp`는 이미 가져온 스크립트만 컴파일 |
+| `world_console` | 에디터에서 수집한 로그, 컴파일 진단, ClientSim 런타임 메시지 조회 |
+| `world_play` | `action`에 `start`, `status`, `stop`을 지정해 ClientSim 시작, 상태 확인, Play Mode 종료 |
+| `world_screenshot` | `view`에 `scene` 또는 `game`을 지정해 이미지와 크기, 캡처 방식 반환 |
 
 월드 편집은 Edit Mode의 활성 씬에서만 가능합니다. 월드 디스크립터가 정확히 하나 있어야 하며, Prefab Mode와 Play Mode에서는 편집을 차단합니다. 위치와 회전은 부모 기준 로컬 좌표(m, °)입니다. `world_find`가 반환한 ID는 현재 열린 씬에서 사용하세요. 다른 씬의 ID와 경로는 사용할 수 없습니다. `world_save`는 현재 씬을 저장하므로 기존에 편집한 내용도 함께 저장됩니다.
 
 `world_udon`은 기존 클래스의 전체 이름과 해당 UdonSharp Program Asset이 필요합니다. bool, int, float, string, Vector3, GameObject와 Component 참조를 지원합니다. 임의 C# 실행, 외부 패키지 다운로드, 월드 업로드 및 릴레이 기능은 제공하지 않습니다. `world_validate`는 SDK 빌드 검사와 멀티플레이 검증을 대체하지 않습니다.
 
 패키지를 제거하기 전에 씬과 프리팹에서 패키지의 UdonSharp 프로그램을 참조하는 오브젝트를 확인하세요.
+
+### 스크립트 수정 후 검증하기
+
+1. `world_status`로 프로젝트와 활성 씬을 확인합니다. 스크립트를 바꿨으면 `world_compile {}`, 에셋만 바꿨으면 `world_refresh {}`를 호출합니다. Unity가 작업 중인 프로젝트의 변경 사항 전체를 읽으므로 신뢰하는 프로젝트에서 사용하세요.
+2. 응답의 `id`를 사용해 `world_status {"waitFor":"받은 id"}`를 호출합니다. 한 번에 최대 5초를 기다립니다. `job.status`가 `running`이면 같은 ID로 상태만 다시 조회합니다. 동시에 한 작업만 실행되며 최근 작업 하나를 보관합니다. 재연결 시에도 작업을 중복 요청하지 마세요.
+3. `failed`이면 `job.error`와 `world_console`을 확인합니다. `level="error"`, `after=job.after`로 해당 작업 이후 오류를 좁힐 수 있습니다. `succeeded`이면 `world_validate`로 씬을 검증합니다. 컴파일이나 Play Mode 전환 후 오브젝트 ID는 다시 조회하세요.
+4. Unity에서 ClientSim이 활성화돼 있으면 `world_play {"action":"start"}`를 호출하고 같은 방식으로 완료를 기다립니다. `play.clientSimActive`를 확인하고 `world_screenshot {"view":"game"}` 또는 `world_console {}`으로 결과를 확인합니다. 테스트가 끝나면 `world_play {"action":"stop"}`의 완료까지 확인합니다. 위 작업은 씬을 저장하지 않습니다.
+
+콘솔은 패키지 로드 이후 최근 250건을 세션에 보관합니다. `level`은 `all`, `info`, `warning`, `error` 중 하나입니다. `query`로 메시지 일부를 검색하고 `limit`으로 최신 1~100건을 지정합니다(기본 30건). `stackTrace=true`로 호출 스택을 포함하고, 이후에는 응답의 `latest`를 `after`로 사용하세요. 긴 메시지는 잘리며 URL과 연결 키는 가려집니다. 그 밖의 민감한 프로젝트 정보가 있을 수 있으므로 외부 공유 전에 확인하세요.
+
+캡처는 Unity의 Scene 또는 Game 렌더 결과를 PNG 이미지로 직접 반환합니다. `maxSize`는 긴 변 기준 128~2048픽셀입니다(기본 1280). `source="view"`는 최근 뷰 프레임입니다. 뷰가 없거나 배치 모드이면 가능한 경우 해당 카메라로 렌더링합니다(`source="camera"`). 이때 에디터 기즈모, 화면 오버레이와 일부 후처리는 보이지 않을 수 있습니다. Scene 캡처에는 열린 Scene 뷰가 필요하며 `-nographics` 모드에서는 캡처할 수 없습니다.
 
 ## 개발과 검증
 

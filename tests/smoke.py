@@ -37,6 +37,7 @@ async def main():
                 "world_status", "world_setup", "world_find", "world_inspect", "world_assets",
                 "world_place", "world_transform", "world_light", "world_interaction", "world_udon",
                 "world_batch", "world_validate", "world_save",
+                "world_refresh", "world_compile", "world_console", "world_play", "world_screenshot",
             }
             assert len((await session.list_resources()).resources) == 1
             await session.read_resource("vcc-mcp://world/guide")

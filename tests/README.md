@@ -19,4 +19,7 @@
 4. `Library/endpoint.txt`가 생성된 후 별도의 터미널에서 Python MCP SDK 2.2.0으로 `python tests/smoke.py`를 실행합니다. MCP 연결, 월드 보호, 일괄 편집 롤백, SDK 에셋 배치, UdonSharp 연결과 씬 저장을 검사합니다. Unity 로그에서 `VCC-TEST PASS saved scene`과 종료 코드 0을 확인합니다.
 5. 앞의 Unity 명령에서 executeMethod를 `VccMcp.Editor.PlaySmoke.Start`로 바꿔 같은 프로젝트를 실행합니다. ClientSim에서 버튼 토글, 영역 진입과 퇴장, 좌석 위치를 확인하고 종료합니다. VRChat 클라이언트와 멀티플레이 동작은 별도 검증 대상입니다.
 
-`endpoint.txt`와 에이전트 설정 파일에는 로컬 연결 키가 포함되므로 공유하지 마세요.
+6. 그래픽 장치가 있는 에디터에서 5단계까지 끝난 같은 테스트 프로젝트를 사용합니다. `tests/EditorSmoke.cs`도 패키지의 Editor 폴더로 복사합니다. `-batchmode -projectPath <프로젝트 절대 경로> -executeMethod VccMcp.Editor.EditorSmoke.Start -logFile <로그 파일>`로 실행합니다. `-quit`과 `-nographics`는 제외합니다.
+7. `test-project/Library/editor-ready.txt`가 생기면 저장소 루트에서 `python tests/editor_smoke.py`를 실행합니다. 새 파일 가져오기, C# 및 UdonSharp 컴파일, 의도적인 C# 오류 검출과 복구, 로그 필터와 가림 처리, 도메인 재로드 후 같은 세션 유지, ClientSim 시작·종료, Play Mode 편집 거부, 두 종류의 PNG를 확인합니다. `Editor lifecycle PASS`와 Unity 종료 코드 0을 확인합니다. `Library/scene.png`와 `Library/game.png`에서 테스트 오브젝트를 확인할 수 있습니다.
+
+`endpoint.txt`, `editor-ready.txt`와 에이전트 설정 파일에는 로컬 연결 키가 포함되므로 공유하지 마세요.

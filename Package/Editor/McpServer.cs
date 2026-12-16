@@ -23,10 +23,14 @@ namespace VccMcp.Editor
         static readonly string Pref = "VccMcp." + Hash128.Compute(Application.dataPath) + ".";
         static readonly ConcurrentQueue<Action> Queue = new ConcurrentQueue<Action>();
         static readonly Dictionary<string, Client> Clients = new Dictionary<string, Client>();
+        static readonly List<Action> Pending = new List<Action>();
         static volatile HttpListener listener;
         static int active;
         static string secret;
+        internal static string MaskKey(string text) =>
+            string.IsNullOrEmpty(secret) ? text : text.Replace(secret, "[redacted]");
 
+        [JsonObject(MemberSerialization.Fields)]
         internal sealed class Client
         {
             internal string Name, Last;
@@ -49,7 +53,11 @@ namespace VccMcp.Editor
             secret = EditorPrefs.GetString(Pref + "key", "");
             if (secret.Length == 0) GenerateKey();
             EditorApplication.update += Pump;
-            AssemblyReloadEvents.beforeAssemblyReload += Stop;
+            AssemblyReloadEvents.beforeAssemblyReload += () =>
+            {
+                if (Running) SessionState.SetString(Pref + "clients", JsonConvert.SerializeObject(Clients));
+                Stop();
+            };
             EditorApplication.quitting += Stop;
             if (!Application.isBatchMode)
                 EditorApplication.delayCall += StartForSession;
@@ -58,6 +66,11 @@ namespace VccMcp.Editor
         internal static void StartForSession()
         {
             // Keep manual stops across domain reloads, but start on every new editor session.
+            string saved = SessionState.GetString(Pref + "clients", "");
+            SessionState.EraseString(Pref + "clients");
+            if (saved.Length != 0)
+                foreach (var pair in JsonConvert.DeserializeObject<Dictionary<string, Client>>(saved))
+                    Clients[pair.Key] = pair.Value;
             if (SessionState.GetBool(Pref + "running", true)) Start();
         }
 
@@ -96,6 +109,8 @@ namespace VccMcp.Editor
 
         static void Stop()
         {
+            foreach (var finish in Pending.ToArray()) finish();
+            Pending.Clear();
             var old = listener;
             listener = null;
             old?.Close();
@@ -106,6 +121,7 @@ namespace VccMcp.Editor
         internal static void Disconnect()
         {
             SessionState.SetBool(Pref + "running", false);
+            SessionState.EraseString(Pref + "clients");
             Stop();
         }
 
@@ -189,6 +205,27 @@ namespace VccMcp.Editor
             for (int i = 0; i < 4 && Queue.TryDequeue(out var work); i++) work();
         }
 
+        // Do not block the editor loop: Unity needs it to finish compiling or change modes.
+        static void WaitForJob(Action reply)
+        {
+            if (Pending.Count >= 16) { reply(); return; }
+            var deadline = EditorApplication.timeSinceStartup + 5;
+            string id = EditorJobs.Current.id;
+            void Complete()
+            {
+                EditorApplication.update -= Tick;
+                Pending.Remove(Complete);
+                reply();
+            }
+            void Tick()
+            {
+                if (!EditorJobs.Busy || EditorJobs.Current.id != id || EditorApplication.timeSinceStartup >= deadline)
+                    Complete();
+            }
+            Pending.Add(Complete);
+            EditorApplication.update += Tick;
+        }
+
         static object Failure(JToken id, int code, string message) =>
             new { jsonrpc = "2.0", id, error = new { code, message } };
 
@@ -237,15 +274,23 @@ namespace VccMcp.Editor
                     string tool = (string)args["name"];
                     client.Calls++;
                     client.Last = tool;
-                    try
+                    var arguments = args["arguments"] as JObject ?? new JObject();
+                    void CallTool()
                     {
-                        var output = WorldTools.Call(tool, args["arguments"] as JObject ?? new JObject());
-                        Result(new { content = new[] { new { type = "text", text = JsonConvert.SerializeObject(output) } } });
+                        try
+                        {
+                            var output = WorldTools.Call(tool, arguments);
+                            if (output is ViewCapture image) Result(new { content = image.Content });
+                            else Result(new { content = new[] { new { type = "text", text = JsonConvert.SerializeObject(output) } } });
+                        }
+                        catch (Exception e)
+                        {
+                            Result(new { isError = true, content = new[] { new { type = "text", text = EditorLogs.Redact(e.Message) } } });
+                        }
                     }
-                    catch (Exception e)
-                    {
-                        Result(new { isError = true, content = new[] { new { type = "text", text = e.Message } } });
-                    }
+                    if (tool == "world_status" && EditorJobs.Busy && arguments["waitFor"]?.Type == JTokenType.String &&
+                        (string)arguments["waitFor"] == EditorJobs.Current.id) WaitForJob(CallTool);
+                    else CallTool();
                     break;
                 case "resources/list":
                     Result(new { resources = new[] { new { uri = "vcc-mcp://world/guide", name = "VRChat Worlds and UdonSharp", mimeType = "text/plain" } } });

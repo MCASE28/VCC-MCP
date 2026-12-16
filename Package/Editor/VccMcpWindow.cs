@@ -79,6 +79,13 @@ namespace VccMcp.Editor
             Line("씬", string.IsNullOrEmpty(scene.name) ? "저장되지 않은 씬" : scene.name);
             Line("에디터", EditorApplication.isPlayingOrWillChangePlaymode ? "Play Mode · 편집 중지" :
                 EditorApplication.isCompiling ? "컴파일 중" : "Edit Mode");
+            var job = EditorJobs.Current;
+            if (job != null)
+            {
+                Line("최근 작업", job.tool + " · " + job.phase + " · " + job.status);
+                if (!string.IsNullOrEmpty(job.error))
+                    EditorGUILayout.HelpBox(job.error, MessageType.Error);
+            }
             Heading("로컬 서버");
             Line("연결 방식", "Streamable HTTP  ·  127.0.0.1");
             using (new EditorGUI.DisabledScope(McpServer.Running))
