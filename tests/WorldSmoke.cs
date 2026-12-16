@@ -18,10 +18,32 @@ namespace VccMcp.Editor
     public static class WorldSmoke
     {
         static double timeout;
+
+        public static void CheckSessionStartup()
+        {
+            if (!Application.isBatchMode || McpServer.Running)
+                throw new Exception("The batch test must start without a listener");
+            string endpoint = McpServer.Endpoint;
+            McpServer.StartForSession();
+            if (!McpServer.Running) throw new Exception("Session did not start: " + McpServer.Error);
+            McpServer.Disconnect();
+            McpServer.StartForSession();
+            if (McpServer.Running) throw new Exception("Manual stop ignored during session");
+            if (endpoint != McpServer.Endpoint) throw new Exception("Startup changed the endpoint");
+            Debug.Log("VCC-TEST session startup and manual stop PASS");
+        }
+
         public static void Start()
+        {
+            // Let the Worlds SDK create its initial template before opening the empty test scene.
+            EditorApplication.delayCall += Begin;
+        }
+
+        static void Begin()
         {
             try
             {
+                CheckSessionStartup();
                 EditorApplication.LockReloadAssemblies();
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 UdonSharpProgramAsset.CompileAllCsPrograms(true);

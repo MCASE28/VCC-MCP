@@ -42,30 +42,33 @@ namespace VccMcp.Editor
             get => EditorPrefs.GetInt(Pref + "port", 18100 + Convert.ToInt32(Pref.Substring(7, 4), 16) % 900);
             set => EditorPrefs.SetInt(Pref + "port", Mathf.Clamp(value, 1024, 65535));
         }
-        internal static bool Auto
-        {
-            get => EditorPrefs.GetBool(Pref + "auto", false);
-            set => EditorPrefs.SetBool(Pref + "auto", value);
-        }
         internal static string Endpoint => $"http://127.0.0.1:{Port}/mcp/{secret}";
 
         static McpServer()
         {
             secret = EditorPrefs.GetString(Pref + "key", "");
-            if (secret.Length == 0) Rotate();
+            if (secret.Length == 0) GenerateKey();
             EditorApplication.update += Pump;
             AssemblyReloadEvents.beforeAssemblyReload += Stop;
             EditorApplication.quitting += Stop;
-            EditorApplication.delayCall += () =>
-            {
-                if (!Application.isBatchMode && SessionState.GetBool(Pref + "running", Auto))
-                    Start();
-            };
+            if (!Application.isBatchMode)
+                EditorApplication.delayCall += StartForSession;
+        }
+
+        internal static void StartForSession()
+        {
+            // Keep manual stops across domain reloads, but start on every new editor session.
+            if (SessionState.GetBool(Pref + "running", true)) Start();
         }
 
         internal static void Rotate()
         {
             Disconnect();
+            GenerateKey();
+        }
+
+        static void GenerateKey()
+        {
             secret = Guid.NewGuid().ToString("N");
             EditorPrefs.SetString(Pref + "key", secret);
         }

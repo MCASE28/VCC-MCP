@@ -87,8 +87,6 @@ namespace VccMcp.Editor
                 int port = EditorGUILayout.DelayedIntField("포트", McpServer.Port);
                 if (EditorGUI.EndChangeCheck()) McpServer.Port = port;
             }
-            bool auto = EditorGUILayout.Toggle("프로젝트 열 때 시작", McpServer.Auto);
-            if (auto != McpServer.Auto) McpServer.Auto = auto;
             EditorGUILayout.Space(6);
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -107,7 +105,7 @@ namespace VccMcp.Editor
             var sessions = McpServer.Sessions.ToArray();
             Heading($"세션  ·  {sessions.Length}");
             if (sessions.Length == 0)
-                EditorGUILayout.HelpBox("서버 시작 후 에이전트 탭에서 설정을 적용하세요. 클라이언트가 접속하면 여기에 표시됩니다.", MessageType.None);
+                EditorGUILayout.HelpBox("에이전트 탭에서 설정을 적용하세요. 클라이언트가 접속하면 여기에 표시됩니다.", MessageType.None);
             foreach (var session in sessions)
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
