@@ -1,6 +1,6 @@
 # VCC-MCP
 
-VRChat 월드를 만들기 위한 Unity MCP 패키지입니다. Unity Editor가 직접 MCP 서버를 열고, 에이전트가 활성 월드 씬에 프리팹과 VRC-3d 모델을 배치하고 UdonSharp 상호작용을 연결합니다. 별도 Node.js 서버, Python, Git 패키지 설치는 필요 없습니다.
+VRChat 월드를 만들기 위한 Unity MCP 패키지입니다. Unity Editor가 직접 MCP 서버를 열고, 에이전트가 활성 월드 씬에 프리팹과 프로젝트 에셋을 배치하고 UdonSharp 상호작용을 연결합니다. 별도 Node.js 서버, Python, Git 패키지 설치는 필요 없습니다.
 
 ## VCC에서 설치하기
 
@@ -15,13 +15,13 @@ VRChat 월드를 만들기 위한 Unity MCP 패키지입니다. Unity Editor가 
 4. **에이전트 → 자동 설정**에서 사용할 앱을 선택합니다. 해당 앱에서 같은 Unity 프로젝트 폴더를 열고 신뢰 여부를 확인한 뒤 MCP를 다시 연결합니다.
 5. 에이전트에게 `vcc_mcp의 world_status로 현재 프로젝트, 씬, Worlds SDK 버전을 확인해 줘`라고 요청합니다. Unity의 세션 목록에서도 접속한 클라이언트와 마지막 요청을 확인할 수 있습니다.
 
-**지원 환경**은 Unity 2022.3과 VRChat SDK Worlds 3.10.0 이상입니다. Windows x64, Unity 2022.3.22f1, Worlds 3.10.6에서 검증했습니다. VRC-3d 편집기와 모델 생성은 Windows x64용입니다. 기존 .vrcmesh 모델의 Unity 임포터는 C#으로 동작합니다. VRChat 아바타 프로젝트와 일반 Unity 프로젝트는 지원하지 않습니다.
+**지원 환경**은 Unity 2022.3과 VRChat SDK Worlds 3.10.0 이상입니다. Windows x64, Unity 2022.3.22f1, Worlds 3.10.6과 3.10.7에서 확인했습니다. VRChat 아바타 프로젝트와 일반 Unity 프로젝트는 지원하지 않습니다.
 
 ## 첫 월드 작업
 
-빈 씬을 연 뒤 아래처럼 요청할 수 있습니다.
+3D 모델은 원하는 도구로 직접 만든 뒤 Unity 프로젝트에 가져와 사용하세요. 빈 씬을 연 뒤 아래처럼 요청할 수 있습니다.
 
-> 현재 씬에 월드 디스크립터가 없으면 world_setup으로 추가해 줘. 바닥은 8 × 0.1 × 8m로 만들고 윗면을 y=0에 맞춰 줘. VRC-3d로 벤치를 만들어 (2, 0, 2)에 배치하고 y=0.45에 앉을 수 있는 좌석을 연결해 줘. 조명을 켜고 끌 수 있는 버튼도 만들고 world_validate 결과를 알려 줘. 저장은 내가 할게.
+> 현재 씬에 월드 디스크립터가 없으면 world_setup으로 추가해 줘. 바닥은 8 × 0.1 × 8m로 만들고 윗면을 y=0에 맞춰 줘. 프로젝트에서 벤치 프리팹을 찾아 (2, 0, 2)에 배치하고 앉는 높이가 0.45m인 좌석을 연결해 줘. 조명을 켜고 끌 수 있는 버튼도 만들고 world_validate 결과를 알려 줘. 저장은 내가 할게.
 
 상호작용은 로컬 플레이어 기준입니다. 좌석에는 VRCStation, 진입·퇴장 위치, 콜라이더와 UdonSharp 프로그램이 연결됩니다. 좌석 위치는 앉을 위치로 지정하고 하차 위치는 `exit` 상대 좌표로 조정합니다. 버튼은 보이는 작은 박스가 포함됩니다. 영역 트리거는 보이지 않는 BoxCollider입니다. 여러 플레이어가 같은 상태를 봐야 한다면 별도로 동기화가 구현된 프로젝트 UdonSharp 프로그램을 사용하세요.
 
@@ -52,16 +52,13 @@ VRChat 월드를 만들기 위한 Unity MCP 패키지입니다. Unity Editor가 
 | `world_interaction` | 버튼·영역 트리거·좌석 생성. toggle, show, hide, teleport, audio, seat 지원 |
 | `world_udon` | 컴파일된 프로젝트 UdonSharp 프로그램을 연결하고 선언된 public 필드 설정 |
 | `world_batch` | 배치·변형·조명·상호작용을 최대 25개씩 한 번의 Undo로 묶음. 중간 실패 시 되돌림 |
-| `vrc3d_create` | 형상과 재질 정의로 새 모델 파일을 만들고 현재 월드에 배치 |
 | `world_validate`, `world_save` | 누락된 참조 등 기본 검사, 명시적 씬 저장 |
 
 월드 편집은 Edit Mode의 활성 씬에서만 가능합니다. 월드 디스크립터가 정확히 하나 있어야 하며, Prefab Mode와 Play Mode에서는 편집을 차단합니다. 위치와 회전은 부모 기준 로컬 좌표(m, °)입니다. `world_find`가 반환한 ID는 현재 열린 씬에서 사용하세요. 다른 씬의 ID와 경로는 사용할 수 없습니다. `world_save`는 현재 씬을 저장하므로 기존에 편집한 내용도 함께 저장됩니다.
 
 `world_udon`은 기존 클래스의 전체 이름과 해당 UdonSharp Program Asset이 필요합니다. bool, int, float, string, Vector3, GameObject와 Component 참조를 지원합니다. 임의 C# 실행, 외부 패키지 다운로드, 월드 업로드 및 릴레이 기능은 제공하지 않습니다. `world_validate`는 SDK 빌드 검사와 멀티플레이 검증을 대체하지 않습니다.
 
-### VRC-3d
-
-범용 Rust 메시 생성기와 Windows 편집기를 VRC-3d로 통합했습니다. [모델 형식 및 조작법](vrc-3d/README.md)을 참고하세요. 모델 생성 시 `Assets/VRC-3d`에 편집용 JSON과 Unity 메시가 남습니다. 씬에서 Undo를 해도 모델 파일은 유지됩니다. 패키지를 제거하면 이 임포터와 패키지의 UdonSharp 프로그램을 참조하는 오브젝트가 동작하지 않으므로 제거 전 참조를 정리하세요.
+패키지를 제거하기 전에 씬과 프리팹에서 패키지의 UdonSharp 프로그램을 참조하는 오브젝트를 확인하세요.
 
 ## 개발과 검증
 

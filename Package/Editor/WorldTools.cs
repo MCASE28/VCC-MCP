@@ -47,7 +47,6 @@ namespace VccMcp.Editor
             Define("world_save", "Save the active world. An unsaved scene requires a new Assets/...unity scenePath. Never overwrites another scene.", "scenePath");
             Define("world_light", "Create a baked or realtime point or spot light, with RGB [0..1].", "color intensity range spotAngle baked" + pose);
             Define("world_batch", "Run up to 25 world_place, world_transform, world_light and world_interaction operations in one Undo group. Each item is {name,arguments}.", "commands!");
-            Define("vrc3d_create", "Create a VRC-3d model and place it. modelName is a new ASCII identifier. Parts use zero-based material index and dimensions in metres. Requires Windows x64.", "modelName! parts! materials!" + pose);
         }
 
         static void Define(string name, string description, string spec = "")
@@ -74,35 +73,23 @@ namespace VccMcp.Editor
             JObject Choice(params string[] values) => new JObject { ["type"] = "string", ["enum"] = new JArray(values) };
             switch (key)
             {
-                case "id": case "parent": case "target": case "offset": case "materialIndex": return Type("integer");
-                case "proximity": case "intensity": case "range": case "spotAngle": case "emission": return Type("number");
+                case "id": case "parent": case "target": case "offset": return Type("integer");
+                case "proximity": case "intensity": case "range": case "spotAngle": return Type("number");
                 case "active": case "trigger": case "restoreOnExit": case "baked": return Type("boolean");
-                case "position": case "rotation": case "scale": case "size": case "exit": case "color": case "rgb":
-                    return new JObject { ["type"] = "array", ["items"] = Type(key == "rgb" ? "integer" : "number"), ["minItems"] = 3, ["maxItems"] = 3 };
+                case "position": case "rotation": case "scale": case "size": case "exit": case "color":
+                    return new JObject { ["type"] = "array", ["items"] = Type("number"), ["minItems"] = 3, ["maxItems"] = 3 };
                 case "action": return Choice("toggle", "show", "hide", "teleport", "audio", "seat");
                 case "shape": return Choice("empty", "cube", "sphere", "capsule", "cylinder", "plane", "quad");
                 case "kind": return Choice("model", "material", "audio", "prefab");
                 case "fields": return Type("object");
-                case "commands": case "parts": case "materials":
-                    var properties = new JObject { ["name"] = Type("string") };
-                    var required = new JArray("name");
-                    if (key == "commands") properties["arguments"] = Type("object");
-                    if (key == "parts")
-                    {
-                        properties["shape"] = Choice("box", "rounded_box", "sphere", "cylinder");
-                        properties["material"] = Type("integer");
-                        foreach (var k in new[] { "position", "rotation", "size" }) properties[k] = Field(k);
-                        foreach (var k in new[] { "shape", "material", "position", "rotation", "size" }) required.Add(k);
-                    }
-                    if (key == "materials")
-                    {
-                        properties["rgb"] = Field("rgb");
-                        properties["emission"] = Type("number");
-                        required.Add("rgb");
-                    }
+                case "commands":
                     return new JObject {
-                        ["type"] = "array", ["minItems"] = 1, ["maxItems"] = key == "commands" ? 25 : 256,
-                        ["items"] = new JObject { ["type"] = "object", ["properties"] = properties, ["required"] = required, ["additionalProperties"] = false }
+                        ["type"] = "array", ["minItems"] = 1, ["maxItems"] = 25,
+                        ["items"] = new JObject {
+                            ["type"] = "object", ["additionalProperties"] = false,
+                            ["required"] = new JArray("name"),
+                            ["properties"] = new JObject { ["name"] = Type("string"), ["arguments"] = Type("object") }
+                        }
                     };
                 default: return Type("string");
             }
@@ -153,7 +140,7 @@ namespace VccMcp.Editor
                 project = Path.GetFileName(Directory.GetCurrentDirectory()), unity = Application.unityVersion,
                 sdk = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.vrchat.worlds/package.json")?.version,
                 scene = Scene.path, dirty = Scene.isDirty, descriptors = worlds.Length, ready,
-                canEdit = ready && worlds.Length == 1, vrc3d = Modeler.Available
+                canEdit = ready && worlds.Length == 1
             };
             if (!ready) throw new InvalidOperationException("Wait for Edit Mode with a loaded scene. Exit Prefab Mode first.");
             if (name == "world_setup")
@@ -218,10 +205,6 @@ namespace VccMcp.Editor
                         results.Add(Change(op, args));
                     }
                     return results;
-                case "vrc3d_create":
-                    if (a["parent"] != null && (int)a["parent"] != 0) Find(a, "parent");
-                    a["assetPath"] = Modeler.Create(a);
-                    return new { assetPath = (string)a["assetPath"], instance = Info(Place(a)) };
                 default: throw new ArgumentException(name);
             }
         }

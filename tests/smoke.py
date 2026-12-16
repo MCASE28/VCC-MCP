@@ -33,7 +33,11 @@ async def main():
             print("Connected", init.protocol_version)
             tools = await session.list_tools()
             print(len(tools.tools), "tools")
-            assert len(tools.tools) >= 14
+            assert {tool.name for tool in tools.tools} == {
+                "world_status", "world_setup", "world_find", "world_inspect", "world_assets",
+                "world_place", "world_transform", "world_light", "world_interaction", "world_udon",
+                "world_batch", "world_validate", "world_save",
+            }
             assert len((await session.list_resources()).resources) == 1
             await session.read_resource("vcc-mcp://world/guide")
 
@@ -69,12 +73,8 @@ async def main():
             await call("world_udon", id=lamp["id"], className="UnityEngine.Transform", error=True)
             await call("world_udon", id=(await call("world_place", shape="empty", name="Follow"))["id"], className="UdonSharp.Examples.Utilities.BoneFollower")
             assets = await call("world_assets", query="VRCMirror.prefab")
-            await call("world_place", assetPath=assets["items"][0], position=[0, 1, 3])
+            await call("world_place", assetPath=assets["items"][0], name="TestMirror", position=[0, 1, 3])
             suffix = uuid.uuid4().hex[:8]
-            await call("vrc3d_create", modelName="Bench" + suffix, name="TestBench",
-                       materials=[dict(name="wood", rgb=[101, 59, 26]), dict(name="cloth", rgb=[10, 190, 200])],
-                       parts=[dict(name="base", shape="box", material=0, size=[2, .4, .6], position=[0, .2, 0], rotation=[0]*3),
-                              dict(name="pad", shape="rounded_box", material=1, size=[2, .15, .6], position=[0, .475, 0], rotation=[0]*3)])
             check = await call("world_validate")
             assert check["stations"] == 1 and check["issueCount"] == 0, check
             await call("world_save", scenePath="Assets/../invalid.unity", error=True)

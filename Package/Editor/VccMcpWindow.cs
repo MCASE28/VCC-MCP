@@ -12,7 +12,6 @@ namespace VccMcp.Editor
         Vector2 scroll;
         string notice;
         bool failed;
-        string model;
         int page;
         GUIStyle headingStyle, subtitle, section;
 
@@ -47,7 +46,7 @@ namespace VccMcp.Editor
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.Space(12);
-                    int selected = GUILayout.Toolbar(page, new[] { "서버 · 세션", "에이전트", "VRC-3d" }, GUILayout.Height(26));
+                    int selected = GUILayout.Toolbar(page, new[] { "서버 · 세션", "에이전트" }, GUILayout.Height(26));
                     if (page != selected) { page = selected; notice = null; scroll = Vector2.zero; }
                     GUILayout.Space(12);
                 }
@@ -61,8 +60,7 @@ namespace VccMcp.Editor
                         {
                             EditorGUILayout.Space(10);
                             if (page == 0) Server();
-                            else if (page == 1) Agents();
-                            else Models();
+                            else Agents();
                             if (!string.IsNullOrEmpty(notice))
                                 EditorGUILayout.HelpBox(notice, failed ? MessageType.Error : MessageType.Info);
                             EditorGUILayout.Space(12);
@@ -142,48 +140,6 @@ namespace VccMcp.Editor
                 EditorGUILayout.Space(4);
             }
             EditorGUILayout.HelpBox("포트 또는 키를 바꾸면 자동 설정을 다시 누르세요. 에이전트에서 world_status를 호출해 프로젝트와 씬을 확인하세요.", MessageType.None);
-        }
-
-        void Models()
-        {
-            Heading("VRC-3d 모델 편집기");
-            if (!Modeler.Available)
-            {
-                EditorGUILayout.HelpBox("Windows x64 릴리스 패키지에서 모델 편집기를 사용할 수 있습니다. .vrcmesh 파일은 Unity에 직접 가져올 수 있습니다.", MessageType.Warning);
-                return;
-            }
-            EditorGUILayout.HelpBox("새 모델을 만들거나 기존 문서를 선택하세요. 편집기에서 Ctrl+S로 저장하고 아래에서 Unity 모델을 생성하세요.", MessageType.None);
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (GUILayout.Button("새 모델", GUILayout.Height(26)))
-                {
-                    string path = EditorUtility.SaveFilePanelInProject("VRC-3d", "Prop.vrc3d", "json", "Assets 안에 이름.vrc3d.json 형식으로 저장하세요.");
-                    if (!string.IsNullOrEmpty(path)) Run(() => {
-                        if (!path.EndsWith(".vrc3d.json") || File.Exists(path)) throw new ArgumentException("새 이름.vrc3d.json 경로가 필요합니다.");
-                        model = path;
-                        Modeler.Edit(path);
-                    }, "편집기에서 저장한 뒤 모델을 생성하세요.");
-                }
-                if (GUILayout.Button("문서 선택", GUILayout.Height(26)))
-                {
-                    string path = EditorUtility.OpenFilePanel("VRC-3d", Application.dataPath, "json");
-                    if (!string.IsNullOrEmpty(path)) Run(() => {
-                        string rel = FileUtil.GetProjectRelativePath(path);
-                        if (!rel.StartsWith("Assets/") || !rel.EndsWith(".vrc3d.json")) throw new ArgumentException("Assets 안의 .vrc3d.json 파일을 선택하세요.");
-                        model = rel;
-                    }, "문서를 선택했습니다.");
-                }
-            }
-            EditorGUILayout.SelectableLabel(model ?? "선택한 문서 없음", EditorStyles.textField, GUILayout.Height(22));
-            using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(model)))
-            {
-                if (GUILayout.Button("편집기 열기", GUILayout.Height(26))) Run(() => Modeler.Edit(model), "편집기를 열었습니다.");
-                if (GUILayout.Button("Unity 모델 생성 · 갱신", GUILayout.Height(26))) Run(() => {
-                    string path = Modeler.Export(model);
-                    Selection.activeObject = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-                    EditorGUIUtility.PingObject(Selection.activeObject);
-                }, "모델을 가져왔습니다. Project 창에서 씬으로 드래그하거나 world_place로 배치하세요.");
-            }
         }
 
         void Heading(string text)

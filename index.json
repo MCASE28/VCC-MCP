@@ -6,25 +6,25 @@
   "packages": {
     "io.github.mcase28.vcc-mcp": {
       "versions": {
-        "0.1.0": {
+        "0.2.0": {
           "name": "io.github.mcase28.vcc-mcp",
           "displayName": "VCC-MCP",
-          "version": "0.1.0",
+          "version": "0.2.0",
           "unity": "2022.3",
-          "description": "VRChat Worlds 전용 Unity MCP 서버, UdonSharp 상호작용 도구와 VRC-3d 모델 편집기",
+          "description": "VRChat 월드 제작을 위한 Unity MCP 서버입니다. 씬 편집, 에셋 배치, UdonSharp 상호작용 연결을 지원합니다.",
           "author": {
             "name": "MCASE28",
             "url": "https://github.com/MCASE28"
           },
           "documentationUrl": "https://github.com/MCASE28/VCC-MCP#readme",
-          "url": "https://github.com/MCASE28/VCC-MCP/releases/download/v0.1.0/io.github.mcase28.vcc-mcp-0.1.0.zip",
+          "url": "https://github.com/MCASE28/VCC-MCP/releases/download/v0.2.0/io.github.mcase28.vcc-mcp-0.2.0.zip",
           "vpmDependencies": {
             "com.vrchat.worlds": ">=3.10.0"
           },
           "dependencies": {
             "com.unity.nuget.newtonsoft-json": "3.2.1"
           },
-          "zipSHA256": "70E00D86479C2AE0F86B6E138215A797225720E8F9B5B0CECE8F5CF2C3FC5982"
+          "zipSHA256": "ACD63D04BDD058CA2A20355B0DFAD2F28CA41F8760D5B0772D73094A6684F7AF"
         }
       }
     }

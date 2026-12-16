@@ -84,10 +84,10 @@ namespace VccMcp.Editor
                     }
                     else if (!action.target || action.target.name != "Lamp") throw new Exception("Missing target");
                 }
-                var obj = GameObject.Find("TestBench");
-                if (!obj.GetComponent<MeshFilter>().sharedMesh || obj.GetComponent<Renderer>().sharedMaterials.Length != 2)
-                    throw new Exception("Missing VRC-3d mesh or materials");
-                Debug.Log("VCC-TEST PASS saved scene, UdonSharp, station, model");
+                var mirror = GameObject.Find("TestMirror");
+                if (!mirror || !PrefabUtility.IsPartOfPrefabInstance(mirror))
+                    throw new Exception("Missing SDK mirror prefab");
+                Debug.Log("VCC-TEST PASS saved scene, UdonSharp, station, SDK prefab");
                 EditorApplication.Exit(0);
             }
             catch (Exception e) { Fail(e); }

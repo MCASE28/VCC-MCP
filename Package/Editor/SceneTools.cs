@@ -72,8 +72,8 @@ namespace VccMcp.Editor
                 "material" => new[] { ".mat" },
                 "audio" => new[] { ".wav", ".mp3", ".ogg", ".aif", ".aiff" },
                 "prefab" => new[] { ".prefab" },
-                "model" => new[] { ".vrcmesh", ".fbx", ".obj", ".dae", ".blend", ".olhmesh" },
-                _ => new[] { ".prefab", ".fbx", ".obj", ".vrcmesh", ".olhmesh", ".dae", ".blend", ".mat", ".wav", ".mp3", ".ogg" }
+                "model" => new[] { ".fbx", ".obj", ".dae", ".blend" },
+                _ => new[] { ".prefab", ".fbx", ".obj", ".dae", ".blend", ".mat", ".wav", ".mp3", ".ogg" }
             };
             return Page(AssetDatabase.GetAllAssetPaths().Where(p => Matches(p, a) &&
                 extensions.Contains(Path.GetExtension(p), StringComparer.OrdinalIgnoreCase)).OrderBy(p => p, StringComparer.Ordinal), a);

@@ -1,11 +1,11 @@
 # 개발 및 테스트
 
-릴리스 ZIP을 만들 때만 Windows x64, Rust 2024 에디션 지원 툴체인, MSVC 빌드 도구와 Python 3.10 이상이 필요합니다. 이용자의 Unity 프로젝트에서는 이 도구들을 설치할 필요가 없습니다.
+릴리스 ZIP을 만들 때만 Python 3.10 이상이 필요합니다. 이용자의 Unity 프로젝트에서는 Python을 설치할 필요가 없습니다.
 
 ## 릴리스 준비
 
 1. `Package/package.json`의 version과 url을 함께 변경합니다. 이미 공개한 버전의 ZIP은 교체하지 않습니다.
-2. 저장소 루트에서 `python scripts/build.py`를 실행합니다. Rust 도구와 의존성 고지를 포함한 ZIP이 dist에 만들어지고, index.json에는 이전 버전을 유지한 채 새 버전과 SHA-256이 추가됩니다.
+2. 저장소 루트에서 `python scripts/build.py`를 실행합니다. Unity 패키지 ZIP이 dist에 만들어지고, index.json에는 이전 버전을 유지한 채 새 버전과 SHA-256이 추가됩니다.
 3. 아래 검증을 거쳐 변경사항을 커밋하고 해당 커밋에 `v<version>` 태그로 GitHub Release를 만듭니다. 생성된 ZIP을 이름 그대로 첨부합니다.
 4. 인증 없이 공개 목록과 ZIP을 내려받아 해시를 확인합니다. VCC에서 목록을 새로고침하고 테스트 월드의 Manage Project에서 사용 가능한 버전을 확인합니다.
 
@@ -15,7 +15,7 @@
 
 1. 저장소 루트에 `test-project`라는 이름으로 VCC World 프로젝트(Unity 2022.3.22f1, Worlds 3.10.6)를 준비합니다. Unity를 닫고 ZIP을 `test-project/Packages/io.github.mcase28.vcc-mcp`에 풉니다. 그 안의 Editor에 이 디렉터리의 WorldSmoke.cs와 PlaySmoke.cs를 복사합니다.
 2. 이전 테스트에서 생성된 `test-project/Library/endpoint.txt`와 `verify.txt`가 남아 있다면 두 파일만 지웁니다. Unity Editor 실행 파일에 `-batchmode -nographics -projectPath <테스트 프로젝트 절대 경로> -executeMethod VccMcp.Editor.WorldSmoke.Start -logFile <로그 파일>`을 전달합니다. 테스트가 직접 종료하므로 -quit은 사용하지 않습니다.
-3. `Library/endpoint.txt`가 생성된 후 별도의 터미널에서 Python MCP SDK 2.2.0으로 `python tests/smoke.py`를 실행합니다. MCP 연결, 월드 보호, 일괄 편집 롤백, SDK 에셋 배치, UdonSharp 연결, VRC-3d 메시 생성과 씬 저장을 검사합니다. Unity 로그에서 `VCC-TEST PASS saved scene`과 종료 코드 0을 확인합니다.
+3. `Library/endpoint.txt`가 생성된 후 별도의 터미널에서 Python MCP SDK 2.2.0으로 `python tests/smoke.py`를 실행합니다. MCP 연결, 월드 보호, 일괄 편집 롤백, SDK 에셋 배치, UdonSharp 연결과 씬 저장을 검사합니다. Unity 로그에서 `VCC-TEST PASS saved scene`과 종료 코드 0을 확인합니다.
 4. 앞의 Unity 명령에서 executeMethod를 `VccMcp.Editor.PlaySmoke.Start`로 바꿔 같은 프로젝트를 실행합니다. ClientSim에서 버튼 토글, 영역 진입과 퇴장, 좌석 위치를 확인하고 종료합니다. VRChat 클라이언트와 멀티플레이 동작은 별도 검증 대상입니다.
 
 `endpoint.txt`와 에이전트 설정 파일에는 로컬 연결 키가 포함되므로 공유하지 마세요.
