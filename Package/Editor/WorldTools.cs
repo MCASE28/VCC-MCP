@@ -17,14 +17,21 @@ namespace VccMcp.Editor
 {
     internal static partial class WorldTools
     {
+        const string AvatarLighting =
+            "Design world lighting for avatars without their own lights or emission compensation. " +
+            "Check Player, PlayerLocal and MirrorReflection at spawn, seats, stage and windows, seated and standing, " +
+            "front-lit and backlit. Check dark faces and clipping near decorative lights. Compare world color and brightness " +
+            "before and after. Report Unity material checks separately from VRChat Build & Test with a real avatar without self-lighting. ";
         internal const string Guide =
             "VRChat Worlds only. Check world_status, then world_find and world_inspect. Use instance IDs from the active scene. " +
             "Only on explicit world setup requests use world_setup to add the SDK world prefab. Work in Edit Mode. " +
             "Positions and Euler angles are local to parent, in metres and degrees. Imported prefabs stay linked. " +
             "Use world_interaction for local buttons, trigger zones and seats. No networking is implied. " +
             "After script changes use world_compile, then world_udon for compiled programs. " +
-            "For queued operations call world_status with waitFor set to the job id until job.status is succeeded or failed. " +
-            "Retry status after a domain reload. Check world_console on failures. " +
+            "For queued operations honor retryAfterMs (milliseconds) on both the initial job and status responses. " +
+            "Poll world_status with waitFor set to the job id until job.status is succeeded or failed. If disconnected during reload, " +
+            "back off and retry only world_status with the same id, never resubmit the job. Check world_console on failures. " +
+            AvatarLighting +
             "Check world_validate, save only when requested, test with world_play in ClientSim and verify multiplayer in VRChat.";
 
         static readonly Dictionary<string, JObject> Tools = new Dictionary<string, JObject>();
@@ -36,9 +43,9 @@ namespace VccMcp.Editor
         static WorldTools()
         {
             const string pose = " name parent position rotation scale";
-            Define("world_status", "Active world, editor, ClientSim and last job. Optional waitFor job id waits up to 5s per poll.", "waitFor");
+            Define("world_status", "Active world, editor, ClientSim and last job. Optional waitFor job id waits up to 5s per poll. Wait retryAfterMs before retrying the same id during Unity reload.", "waitFor");
             Define("world_refresh", "Import changed project assets in Edit Mode. Returns a job. Use world_compile for a full script check.");
-            Define("world_compile", "Queue C# compilation after refresh, then UdonSharp (all, default). udonsharp alone uses already imported scripts.", "scope");
+            Define("world_compile", "Queue C# compilation after refresh, then UdonSharp (all, default). udonsharp alone uses already imported scripts. Wait retryAfterMs milliseconds before the FIRST world_status poll.", "scope");
             Define("world_console", "Latest editor and ClientSim logs since package load, chronological. Optional level, query, after sequence, stackTrace, limit (1-100, default 30).", "level query after stackTrace limit");
             Define("world_play", "Start or stop local ClientSim without saving, or check status. Poll world_status for transitions.", "action!");
             Define("world_screenshot", "Return a PNG of the scene or game view. maxSize limits the longer edge (128-2048, default 1280). Reports camera fallback.", "view! maxSize");
@@ -52,7 +59,7 @@ namespace VccMcp.Editor
             Define("world_udon", "Attach or update a compiled UdonSharp program by fully qualified className. fields maps public field names to scalars, vectors or scene IDs.", "id! className! fields");
             Define("world_validate", "Check descriptor, stations, Udon programs, interaction references and missing scripts.");
             Define("world_save", "Save the active world. An unsaved scene requires a new Assets/...unity scenePath. Never overwrites another scene.", "scenePath");
-            Define("world_light", "Create a baked or realtime point or spot light, with RGB [0..1].", "color intensity range spotAngle baked" + pose);
+            Define("world_light", "Create a baked or realtime point or spot light, with RGB [0..1]. Plan for avatars without self-lighting on Player, PlayerLocal and MirrorReflection.", "color intensity range spotAngle baked" + pose);
             Define("world_batch", "Run up to 25 world_place, world_transform, world_light and world_interaction operations in one Undo group. Each item is {name,arguments}.", "commands!");
         }
 
@@ -153,7 +160,7 @@ namespace VccMcp.Editor
             if (name == "world_console") return EditorLogs.Read(args);
             if (name == "world_play" && (string)args["action"] != "start")
                 return EditorJobs.Play((string)args["action"]);
-            bool loaded = !EditorApplication.isCompiling && !EditorApplication.isUpdating &&
+            bool loaded = !McpServer.Reloading && !EditorApplication.isCompiling && !EditorApplication.isUpdating &&
                           PrefabStageUtility.GetCurrentPrefabStage() == null && Scene.IsValid() &&
                           Scene.isLoaded && !EditorSceneManager.IsPreviewScene(Scene);
             bool ready = loaded && !EditorJobs.Busy && !EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode;
@@ -166,12 +173,25 @@ namespace VccMcp.Editor
                 scene = Scene.path, dirty = Scene.isDirty, descriptors = worlds.Length, ready,
                 canEdit = ready && worlds.Length == 1,
                 compiling = EditorApplication.isCompiling, updating = EditorApplication.isUpdating,
-                csharpFailed = EditorUtility.scriptCompilationFailed, play = EditorJobs.PlayStatus(), job = EditorJobs.Current
+                csharpFailed = EditorUtility.scriptCompilationFailed, play = EditorJobs.PlayStatus(), job = EditorJobs.Current,
+                // The listener cannot accept new connections between Unity domains.
+                retryAfterMs = McpServer.Reloading || (EditorJobs.Busy && EditorJobs.Current.phase == "reload" &&
+                    !EditorJobs.Current.reloaded && EditorJobs.Current.compilerErrors == 0 && !EditorUtility.scriptCompilationFailed)
+                    ? 12000 : 0
             };
             if (name == "world_screenshot" && loaded && !EditorJobs.Busy && worlds.Length == 1)
                 return ViewCapture.Take((string)args["view"], (int?)args["maxSize"] ?? 1280);
             if (!ready) throw new InvalidOperationException("Wait for idle Edit Mode with a loaded scene. Exit Prefab Mode first.");
-            if (name == "world_refresh" || name == "world_compile") return EditorJobs.Start(name, (string)args["scope"]);
+            if (name == "world_refresh" || name == "world_compile")
+            {
+                var job = EditorJobs.Start(name, (string)args["scope"]);
+                if (name != "world_compile" || job.scope == "udonsharp") return job;
+                // A fast compile can unload the listener before the very first poll arrives.
+                // Keep this hint on the initial reply only, never on the persisted job.
+                var response = JObject.FromObject(job);
+                response["retryAfterMs"] = 15000;
+                return response;
+            }
             if (name == "world_setup")
             {
                 if (worlds.Length != 0) throw new InvalidOperationException("World descriptor already present.");

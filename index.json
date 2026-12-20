@@ -65,6 +65,26 @@
             "com.unity.nuget.newtonsoft-json": "3.2.1"
           },
           "zipSHA256": "8F34B1DE987C694E5946DD9C2D045304EBA25AFA0E50A8906FCD50A376215A4E"
+        },
+        "0.3.1": {
+          "name": "io.github.mcase28.vcc-mcp",
+          "displayName": "VCC-MCP",
+          "version": "0.3.1",
+          "unity": "2022.3",
+          "description": "VRChat 월드 제작용 Unity MCP 서버입니다. 씬 편집, UdonSharp 컴파일, 콘솔 조회, ClientSim 제어와 화면 캡처를 지원합니다.",
+          "author": {
+            "name": "MCASE28",
+            "url": "https://github.com/MCASE28"
+          },
+          "documentationUrl": "https://github.com/MCASE28/VCC-MCP#readme",
+          "url": "https://github.com/MCASE28/VCC-MCP/releases/download/v0.3.1/io.github.mcase28.vcc-mcp-0.3.1.zip",
+          "vpmDependencies": {
+            "com.vrchat.worlds": ">=3.10.0"
+          },
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1"
+          },
+          "zipSHA256": "5C818D58388B7B5224BD43DA24EB6484BA940F71332BB14785725A1CD9DF920D"
         }
       }
     }

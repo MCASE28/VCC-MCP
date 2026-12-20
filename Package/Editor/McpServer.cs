@@ -21,7 +21,8 @@ namespace VccMcp.Editor
         const string SessionHeader = "Mcp-Session-Id";
         static readonly string[] Protocols = { "2025-11-25", "2025-06-18", "2025-03-26" };
         static readonly string Pref = "VccMcp." + Hash128.Compute(Application.dataPath) + ".";
-        static readonly ConcurrentQueue<Action> Queue = new ConcurrentQueue<Action>();
+        static readonly ConcurrentQueue<(bool status, Action dispatch)> Queue = new ConcurrentQueue<(bool, Action)>();
+        internal static bool Reloading { get; private set; }
         static readonly Dictionary<string, Client> Clients = new Dictionary<string, Client>();
         static readonly List<Action> Pending = new List<Action>();
         static volatile HttpListener listener;
@@ -55,12 +56,21 @@ namespace VccMcp.Editor
             EditorApplication.update += Pump;
             AssemblyReloadEvents.beforeAssemblyReload += () =>
             {
-                if (Running) SessionState.SetString(Pref + "clients", JsonConvert.SerializeObject(Clients));
+                if (!Running) return;
+                Reloading = true;
+                // Only service read-only status polls. Never run queued edits during teardown.
+                while (Queue.TryDequeue(out var request))
+                    if (request.status) request.dispatch();
+                SessionState.SetString(Pref + "clients", JsonConvert.SerializeObject(Clients));
                 Stop();
             };
             EditorApplication.quitting += Stop;
             if (!Application.isBatchMode)
-                EditorApplication.delayCall += StartForSession;
+            {
+                // Rebind as soon as the new domain loads. Pump still runs on editor updates.
+                if (SessionState.GetString(Pref + "clients", "").Length != 0) StartForSession();
+                if (!Running) EditorApplication.delayCall += StartForSession;
+            }
         }
 
         internal static void StartForSession()
@@ -192,23 +202,25 @@ namespace VccMcp.Editor
 
             if (Queue.Count >= 32) { Reply(ctx, 503); return; }
             var until = DateTime.UtcNow.AddSeconds(20);
-            Queue.Enqueue(() =>
+            bool status = (string)body?["method"] == "tools/call" &&
+                          (string)(body?["params"] as JObject)?["name"] == "world_status";
+            Queue.Enqueue((status, () =>
             {
                 if (http != listener || DateTime.UtcNow > until) { Reply(ctx, 503); return; }
                 try { Dispatch(ctx, body); }
                 catch (Exception e) { Reply(ctx, 200, Failure(body?["id"], -32602, e.Message)); }
-            });
+            }));
         }
 
         static void Pump()
         {
-            for (int i = 0; i < 4 && Queue.TryDequeue(out var work); i++) work();
+            for (int i = 0; i < 4 && Queue.TryDequeue(out var work); i++) work.dispatch();
         }
 
         // Do not block the editor loop: Unity needs it to finish compiling or change modes.
         static void WaitForJob(Action reply)
         {
-            if (Pending.Count >= 16) { reply(); return; }
+            if (Reloading || Pending.Count >= 16) { reply(); return; }
             var deadline = EditorApplication.timeSinceStartup + 5;
             string id = EditorJobs.Current.id;
             void Complete()
@@ -314,7 +326,8 @@ namespace VccMcp.Editor
                 res.ContentType = "application/json";
                 res.ContentLength64 = data.Length;
                 res.KeepAlive = false;
-                res.Close(data, false);
+                // Complete pending polls before Stop closes the listener and unloads the domain.
+                res.Close(data, Reloading);
             }
             catch (Exception) { /* The client may already have disconnected. */ }
         }

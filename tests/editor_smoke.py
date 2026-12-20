@@ -19,6 +19,7 @@ headers = {"Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-
 def rpc(method, **params):
     body = json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params))
     deadline = time.monotonic() + 60
+    backoff = 1
     while True:
         connection = http.client.HTTPConnection(url.hostname, url.port, timeout=40)
         try:
@@ -35,7 +36,9 @@ def rpc(method, **params):
         except (ConnectionError, TimeoutError, http.client.IncompleteRead):
             if params.get("name") != "world_status" or time.monotonic() > deadline:
                 raise
-            time.sleep(.35)
+            print("Retrying status after transport interruption", backoff)
+            time.sleep(backoff)
+            backoff = min(8, backoff * 2)
         finally:
             connection.close()
 
@@ -73,10 +76,19 @@ def wait(name, fail=False, **arguments):
     assert job["status"] == "running"
     end = time.monotonic() + 200
     last = None
+    if name == "world_compile" and arguments.get("scope") != "udonsharp":
+        assert job["retryAfterMs"] == 15000
+        time.sleep(job["retryAfterMs"] / 1000)
+    else:
+        assert not job.get("retryAfterMs")
     while time.monotonic() < end:
         state = call("world_status", waitFor=job["id"])
         current = state["job"]
         assert current["id"] == job["id"]
+        delay = state["retryAfterMs"]
+        assert delay in (0, 12000)
+        if delay:
+            assert current["status"] == "running" and not state["canEdit"]
         stage = current["phase"], current["status"]
         if stage != last:
             print(name, arguments, *stage, "reload", current["reloaded"])
@@ -84,16 +96,24 @@ def wait(name, fail=False, **arguments):
         if current["status"] != "running":
             assert current["status"] == ("failed" if fail else "succeeded"), current["error"]
             return state
-        time.sleep(.25)
+        time.sleep(delay / 1000 if delay else .25)
     raise TimeoutError(name)
 
 
 def main():
     init = rpc("initialize", protocolVersion="2025-11-25", clientInfo=dict(name="editor-smoke", version="1"))
     print("Connected", init["serverInfo"]["version"])
-    assert len(rpc("tools/list")["tools"]) == 18
+    guide = rpc("resources/read", uri="vcc-mcp://world/guide")["contents"][0]["text"]
+    assert guide == init["instructions"]
+    for term in ("retryAfterMs", "without their own lights", "PlayerLocal", "MirrorReflection", "Build & Test"):
+        assert term in guide
+    tools = {t["name"]: t for t in rpc("tools/list")["tools"]}
+    assert len(tools) == 18
+    assert "retryAfterMs" in tools["world_compile"]["description"]
+    assert "retryAfterMs" in tools["world_status"]["description"]
+    assert "without self-lighting" in tools["world_light"]["description"]
     state = call("world_status")
-    assert state["project"] == "test-project" and state["canEdit"]
+    assert state["project"] == "test-project" and state["canEdit"] and state["retryAfterMs"] == 0
     messages = call("world_console", level="warning", query="VccTest.Marker", limit=1, stackTrace=True)
     assert messages["items"] and not any(s in str(messages) for s in ("NEVERRETURN", "example.invalid"))
     call("world_console", limit=0, error=True)
