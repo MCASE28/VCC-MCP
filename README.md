@@ -15,11 +15,13 @@ Unity에서 VRChat 월드를 편집하고 양면 PNG 등신대 아바타를 만�
 2. **Projects → 대상 프로젝트 → Manage Project**에서 **VCC-MCP** 옆의 **+**를 누릅니다. 저장소 등록은 한 번만 하면 됩니다. 프로젝트마다 패키지를 추가하세요.
 3. Unity에서 패키지 컴파일이 끝나면 서버가 자동으로 시작됩니다. **Tools → VCC-MCP → Control Panel**을 열면 **서버 실행 중** 표시를 확인할 수 있습니다.
 4. **에이전트 → 자동 설정**에서 사용할 앱을 선택합니다. 해당 앱에서 같은 Unity 프로젝트 폴더를 열고 신뢰 여부를 확인한 뒤 MCP를 다시 연결합니다.
-5. 월드는 `world_status`, 아바타는 `avatar_status`로 현재 프로젝트와 씬, SDK 버전을 확인하세요. Unity의 세션 목록에서 연결과 마지막 요청을 확인할 수 있습니다.
+5. 월드는 `world_status`, 아바타는 `2davatar_status`로 현재 프로젝트와 씬, SDK 버전을 확인하세요. Unity의 세션 목록에서 연결과 마지막 요청을 확인할 수 있습니다.
 
 Unity 2022.3에서 Worlds SDK 3.10.0 이상 또는 Avatars SDK 3.10.4 이상이 필요합니다. VPM은 공통 Base SDK만 요구합니다. 프로젝트에는 둘 중 한 종류의 SDK를 미리 설치하세요. Base 단독 또는 두 SDK를 모두 설치한 경우 서버가 시작되지 않습니다.
 
 ## 2D 등신대 아바타
+
+서버 이름은 `vcc_mcp`이며 PNG 등신대 도구는 `2davatar_`로 시작합니다. 추후 3D 도구에는 `3davatar_`를 사용할 예정입니다. 현재 제공하는 아바타 도구는 아래 네 개입니다.
 
 1. Avatars 프로젝트에서 **Tools → VCC-MCP → Control Panel → 2D 등신대**를 선택합니다. 이전 독립 시제품을 쓰고 있다면 `io.github.mcase28.2d2vrc` 패키지를 먼저 제거하고 서버 설정은 `vcc_mcp`만 사용하세요. 기존 프리팹과 PNG는 그대로 유지됩니다.
 2. **Navi 예제 시트 가져오기** 또는 투명 전신 PNG를 사용합니다. 한 장은 왼쪽 절반에 앞면, 오른쪽 절반에 뒷면을 넣고 중앙에 투명 여백을 둡니다. 두 장은 앞뒤를 각각 지정합니다. 뒷면은 뒤에서 본 원화 그대로 사용하세요.
@@ -29,14 +31,14 @@ Unity 2022.3에서 Worlds SDK 3.10.0 이상 또는 Avatars SDK 3.10.4 이상이 
 
 | 도구 | 기능 |
 | --- | --- |
-| `avatar_status` | 프로젝트, 씬, Unity와 SDK 버전, 재생 및 컴파일 상태 |
-| `avatar_inspect` | 알파 128 이상인 두 면의 영역과 가로세로비 차이 검사 |
-| `avatar_build` | 텍스처, 재질, 양면 메시와 아바타 프리팹 생성. `place` 기본값은 false |
-| `avatar_validate` | 반환된 `prefab` 경로의 컴포넌트, 텍스처, 면 방향 및 시점을 검사 |
+| `2davatar_status` | 프로젝트, 씬, Unity와 SDK 버전, 재생 및 컴파일 상태 |
+| `2davatar_inspect` | 알파 128 이상인 두 면의 영역과 가로세로비 차이 검사 |
+| `2davatar_build` | 텍스처, 재질, 양면 메시와 아바타 프리팹 생성. `place` 기본값은 false |
+| `2davatar_validate` | 반환된 `prefab` 경로의 컴포넌트, 텍스처, 면 방향 및 시점을 검사 |
 
 에이전트에게 아래처럼 요청할 수 있습니다.
 
-> avatar_status로 SDK를 확인하고 Assets/Inputs/front.png와 Assets/Inputs/back.png를 avatar_inspect로 검사해 줘. 두 장으로 Navi를 키 1.65 m, 눈높이 0.89로 생성해서 씬에 배치한 뒤 avatar_validate 결과를 알려 줘.
+> 2davatar_status로 SDK를 확인하고 Assets/Inputs/front.png와 Assets/Inputs/back.png를 2davatar_inspect로 검사해 줘. 두 장으로 Navi를 키 1.65 m, 눈높이 0.89로 생성해서 씬에 배치한 뒤 2davatar_validate 결과를 알려 줘.
 
 검사와 생성에는 `sheet` 또는 `front`와 `back`을 전달합니다. 예제 시트를 가져온 뒤 생성할 때의 인수 예시입니다.
 

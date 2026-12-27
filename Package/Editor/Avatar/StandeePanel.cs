@@ -51,8 +51,8 @@ namespace VccMcp.Editor
                     using var input = new Standee(pair ? null : AssetDatabase.GetAssetPath(sheet),
                         pair ? AssetDatabase.GetAssetPath(front) : null, pair ? AssetDatabase.GetAssetPath(back) : null);
                     string path = input.Build(avatarName, height, eye);
-                    AvatarTools.Validate(path);
-                    AvatarTools.Place(path);
+                    StandeeTools.Validate(path);
+                    StandeeTools.Place(path);
                     message = path;
                 }
                 catch (Exception ex) { message = ex.Message; }

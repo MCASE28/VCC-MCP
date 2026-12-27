@@ -8,9 +8,17 @@ using VRC.SDK3.Avatars.Components;
 
 namespace VccMcp.Editor
 {
-    internal static class AvatarTools
+    internal static class StandeeTools
     {
-        internal const string Guide = "VRChat Avatars only. Start with avatar_status. Build static two-sided PC standees. Use Assets/ PNG paths. Supply sheet (left front, right back) or both front and back. Inspect before building. New assets only. Validate the returned prefab path with avatar_validate. No scene save, upload or login.";
+        internal const string StatusTool = "2davatar_status";
+        const string InspectTool = "2davatar_inspect";
+        const string BuildTool = "2davatar_build";
+        const string ValidateTool = "2davatar_validate";
+        internal const string Guide =
+            "VRChat Avatars only. Start with " + StatusTool + ". Use Assets/ PNG paths. " +
+            "Supply sheet (left front, right back) or both front and back. Inspect with " + InspectTool +
+            " before creating a static two-sided PC standee with " + BuildTool + ". New assets only. " +
+            "Validate the returned prefab path with " + ValidateTool + ". No scene save, upload or login.";
         static readonly object sheet = new { type = "string", description = "Side by side sheet under Assets/" };
         static readonly object front = new { type = "string", description = "Front PNG under Assets/" };
         static readonly object back = new { type = "string", description = "Back PNG under Assets/" };
@@ -20,14 +28,14 @@ namespace VccMcp.Editor
 
         internal static readonly object[] Catalog =
         {
-            Tool("avatar_status", "Identify project and editor state.", new {}),
-            Tool("avatar_inspect", "Measure visible bounds and compare aspect ratios.", new { sheet, front, back }),
-            Tool("avatar_build", "Create a fresh static two-sided avatar prefab. Optional scene placement with Undo.",
+            Tool(StatusTool, "Identify project and editor state.", new {}),
+            Tool(InspectTool, "Measure visible bounds and compare aspect ratios.", new { sheet, front, back }),
+            Tool(BuildTool, "Create a fresh static two-sided avatar prefab. Optional scene placement with Undo.",
                 new { sheet, front, back, name = new { type = "string" },
                     height = new { type = "number", minimum = .5, maximum = 3, @default = 1.65 },
                     eye = new { type = "number", minimum = .5, maximum = .99, @default = .89, description = "Eye height / visible height" },
                     place = new { type = "boolean", @default = false } }, "name"),
-            Tool("avatar_validate", "Check generated prefab components, geometry and texture. Not an SDK build.",
+            Tool(ValidateTool, "Check generated prefab components, geometry and texture. Not an SDK build.",
                 new { prefab = new { type = "string" } }, "prefab")
         };
 
@@ -35,18 +43,18 @@ namespace VccMcp.Editor
         {
             switch (tool)
             {
-                case "avatar_status":
+                case StatusTool:
                     return new { project = Directory.GetParent(Application.dataPath).Name, unity = Application.unityVersion,
                         scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
                         sdk = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.vrchat.avatars/package.json")?.version,
                         playing = EditorApplication.isPlaying, compiling = EditorApplication.isCompiling };
-                case "avatar_validate":
+                case ValidateTool:
                     return Validate((string)args["prefab"]);
-                case "avatar_build":
-                case "avatar_inspect":
+                case BuildTool:
+                case InspectTool:
                     using (var input = new Standee((string)args["sheet"], (string)args["front"], (string)args["back"]))
                     {
-                        if (tool == "avatar_inspect") return input.Inspect();
+                        if (tool == InspectTool) return input.Inspect();
                         bool place = args["place"]?.Type == JTokenType.Boolean && (bool)args["place"];
                         string path = input.Build((string)args["name"], (float?)args["height"] ?? 1.65f, (float?)args["eye"] ?? .89f);
                         var validation = Validate(path);
