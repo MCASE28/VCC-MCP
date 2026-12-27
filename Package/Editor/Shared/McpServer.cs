@@ -13,7 +13,6 @@ using UnityEngine;
 
 namespace VccMcp.Editor
 {
-    [InitializeOnLoad]
     internal static class McpServer
     {
         internal const string Package = "io.github.mcase28.vcc-mcp";
@@ -49,8 +48,12 @@ namespace VccMcp.Editor
         }
         internal static string Endpoint => $"http://127.0.0.1:{Port}/mcp/{secret}";
 
-        static McpServer()
+        internal static ProjectTools Tools { get; private set; }
+
+        internal static void Initialize(ProjectTools tools)
         {
+            if (Tools != null) throw new InvalidOperationException("Only one SDK can register VCC-MCP.");
+            Tools = tools;
             secret = EditorPrefs.GetString(Pref + "key", "");
             if (secret.Length == 0) GenerateKey();
             EditorApplication.update += Pump;
@@ -203,7 +206,7 @@ namespace VccMcp.Editor
             if (Queue.Count >= 32) { Reply(ctx, 503); return; }
             var until = DateTime.UtcNow.AddSeconds(20);
             bool status = (string)body?["method"] == "tools/call" &&
-                          (string)(body?["params"] as JObject)?["name"] == "world_status";
+                          (string)(body?["params"] as JObject)?["name"] == Tools.StatusTool;
             Queue.Enqueue((status, () =>
             {
                 if (http != listener || DateTime.UtcNow > until) { Reply(ctx, 503); return; }
@@ -222,7 +225,7 @@ namespace VccMcp.Editor
         {
             if (Reloading || Pending.Count >= 16) { reply(); return; }
             var deadline = EditorApplication.timeSinceStartup + 5;
-            string id = EditorJobs.Current.id;
+            string id = Tools.BusyJob;
             void Complete()
             {
                 EditorApplication.update -= Tick;
@@ -231,7 +234,7 @@ namespace VccMcp.Editor
             }
             void Tick()
             {
-                if (!EditorJobs.Busy || EditorJobs.Current.id != id || EditorApplication.timeSinceStartup >= deadline)
+                if (Tools.BusyJob != id || EditorApplication.timeSinceStartup >= deadline)
                     Complete();
             }
             Pending.Add(Complete);
@@ -266,7 +269,7 @@ namespace VccMcp.Editor
                     protocolVersion = Protocols.Contains(requested) ? requested : Protocols[0],
                     capabilities = new { tools = new { }, resources = new { } },
                     serverInfo = new { name = "VCC-MCP", version = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(McpServer).Assembly).version },
-                    instructions = WorldTools.Guide
+                    instructions = Tools.Guide
                 });
                 return;
             }
@@ -281,7 +284,7 @@ namespace VccMcp.Editor
             switch (method)
             {
                 case "ping": Result(new { }); break;
-                case "tools/list": Result(new { tools = WorldTools.Catalog }); break;
+                case "tools/list": Result(new { tools = Tools.Catalog }); break;
                 case "tools/call":
                     string tool = (string)args["name"];
                     client.Calls++;
@@ -291,7 +294,7 @@ namespace VccMcp.Editor
                     {
                         try
                         {
-                            var output = WorldTools.Call(tool, arguments);
+                            var output = Tools.Call(tool, arguments);
                             if (output is ViewCapture image) Result(new { content = image.Content });
                             else Result(new { content = new[] { new { type = "text", text = JsonConvert.SerializeObject(output) } } });
                         }
@@ -300,17 +303,17 @@ namespace VccMcp.Editor
                             Result(new { isError = true, content = new[] { new { type = "text", text = EditorLogs.Redact(e.Message) } } });
                         }
                     }
-                    if (tool == "world_status" && EditorJobs.Busy && arguments["waitFor"]?.Type == JTokenType.String &&
-                        (string)arguments["waitFor"] == EditorJobs.Current.id) WaitForJob(CallTool);
+                    if (tool == Tools.StatusTool && Tools.BusyJob != null && arguments["waitFor"]?.Type == JTokenType.String &&
+                        (string)arguments["waitFor"] == Tools.BusyJob) WaitForJob(CallTool);
                     else CallTool();
                     break;
                 case "resources/list":
-                    Result(new { resources = new[] { new { uri = "vcc-mcp://world/guide", name = "VRChat Worlds and UdonSharp", mimeType = "text/plain" } } });
+                    Result(new { resources = new[] { new { uri = Tools.Uri, name = Tools.Title, mimeType = "text/plain" } } });
                     break;
                 case "resources/templates/list": Result(new { resourceTemplates = new object[0] }); break;
                 case "resources/read":
-                    if ((string)args["uri"] != "vcc-mcp://world/guide") throw new ArgumentException("Unknown resource");
-                    Result(new { contents = new[] { new { uri = "vcc-mcp://world/guide", mimeType = "text/plain", text = WorldTools.Guide } } });
+                    if ((string)args["uri"] != Tools.Uri) throw new ArgumentException("Unknown resource");
+                    Result(new { contents = new[] { new { uri = Tools.Uri, mimeType = "text/plain", text = Tools.Guide } } });
                     break;
                 default: Reply(ctx, 200, Failure(id, -32601, "Unknown method")); break;
             }

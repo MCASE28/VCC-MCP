@@ -28,6 +28,11 @@ namespace VccMcp.Editor
 
         void OnGUI()
         {
+            if (McpServer.Tools == null)
+            {
+                EditorGUILayout.HelpBox("Worlds 또는 Avatars SDK 중 하나만 설치한 프로젝트에서 사용하세요.", MessageType.Warning);
+                return;
+            }
             headingStyle ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 20, normal = { textColor = Color.white } };
             subtitle ??= new GUIStyle(EditorStyles.label) { normal = { textColor = new Color(.66f, .8f, .85f) } };
             section ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 13 };
@@ -35,7 +40,7 @@ namespace VccMcp.Editor
             var header = GUILayoutUtility.GetRect(0, 70, GUILayout.ExpandWidth(true));
             EditorGUI.DrawRect(header, new Color(.075f, .115f, .16f));
             GUI.Label(new Rect(16, 9, 200, 30), "VCC-MCP", headingStyle);
-            GUI.Label(new Rect(16, 38, 250, 20), "VRChat Worlds  /  " + Application.unityVersion, subtitle);
+            GUI.Label(new Rect(16, 38, 250, 20), McpServer.Tools.Title + "  /  " + Application.unityVersion, subtitle);
             var light = running ? new Color(.32f, .91f, .73f) : new Color(.74f, .76f, .8f);
             EditorGUI.DrawRect(new Rect(header.width - 101, 30, 8, 8), light);
             GUI.Label(new Rect(header.width - 85, 23, 82, 22), running ? "서버 실행 중" : "서버 정지", subtitle);
@@ -46,7 +51,7 @@ namespace VccMcp.Editor
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.Space(12);
-                    int selected = GUILayout.Toolbar(page, new[] { "서버 · 세션", "에이전트" }, GUILayout.Height(26));
+                    int selected = GUILayout.Toolbar(page, McpServer.Tools.Tabs, GUILayout.Height(26));
                     if (page != selected) { page = selected; notice = null; scroll = Vector2.zero; }
                     GUILayout.Space(12);
                 }
@@ -60,7 +65,8 @@ namespace VccMcp.Editor
                         {
                             EditorGUILayout.Space(10);
                             if (page == 0) Server();
-                            else Agents();
+                            else if (page == 1) Agents();
+                            else McpServer.Tools.DrawPanel();
                             if (!string.IsNullOrEmpty(notice))
                                 EditorGUILayout.HelpBox(notice, failed ? MessageType.Error : MessageType.Info);
                             EditorGUILayout.Space(12);
@@ -79,12 +85,12 @@ namespace VccMcp.Editor
             Line("씬", string.IsNullOrEmpty(scene.name) ? "저장되지 않은 씬" : scene.name);
             Line("에디터", EditorApplication.isPlayingOrWillChangePlaymode ? "Play Mode · 편집 중지" :
                 EditorApplication.isCompiling ? "컴파일 중" : "Edit Mode");
-            var job = EditorJobs.Current;
+            var job = McpServer.Tools.JobSummary;
             if (job != null)
             {
-                Line("최근 작업", job.tool + " · " + job.phase + " · " + job.status);
-                if (!string.IsNullOrEmpty(job.error))
-                    EditorGUILayout.HelpBox(job.error, MessageType.Error);
+                Line("최근 작업", job);
+                if (!string.IsNullOrEmpty(McpServer.Tools.JobError))
+                    EditorGUILayout.HelpBox(McpServer.Tools.JobError, MessageType.Error);
             }
             Heading("로컬 서버");
             Line("연결 방식", "Streamable HTTP  ·  127.0.0.1");
@@ -144,7 +150,7 @@ namespace VccMcp.Editor
                 }
                 EditorGUILayout.Space(4);
             }
-            EditorGUILayout.HelpBox("포트 또는 키를 바꾸면 자동 설정을 다시 누르세요. 에이전트에서 world_status를 호출해 프로젝트와 씬을 확인하세요.", MessageType.None);
+            EditorGUILayout.HelpBox($"포트 또는 키를 바꾸면 자동 설정을 다시 누르세요. 에이전트에서 {McpServer.Tools.StatusTool}를 호출해 프로젝트와 씬을 확인하세요.", MessageType.None);
         }
 
         void Heading(string text)

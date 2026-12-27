@@ -1,4 +1,5 @@
 """Build the reproducible VPM archive, then refresh the repo listing."""
+import argparse
 import hashlib
 import json
 import os
@@ -8,6 +9,9 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
+parser = argparse.ArgumentParser()
+parser.add_argument("--archive-only", action="store_true", help="Build without advertising an unpublished release")
+args = parser.parse_args()
 package = Path("Package")
 manifest = json.loads((package / "package.json").read_text(encoding="utf-8"))
 name, version = manifest["name"], manifest["version"]
@@ -22,12 +26,16 @@ for path in package.rglob("*"):
     key = path.relative_to(package).as_posix()
     if path.is_dir():
         continue
+    if key == "Samples~/Navi/sheet.png":
+        files[key] = path.read_bytes()
+        assert files[key].startswith(b"\x89PNG\r\n\x1a\n")
+        continue
     if key not in {"package.json", "package.json.meta", "Editor.meta", "Runtime.meta"}:
         if not key.startswith(("Editor/", "Runtime/")) or path.suffix not in {".cs", ".meta", ".asset", ".asmdef"}:
             raise ValueError(f"Unexpected package file: {key}")
     if path.suffix != ".meta":
         assert Path(str(path) + ".meta").is_file(), path
-    # The package is text-only. Keep the ZIP identical across checkout line endings.
+    # Keep the ZIP identical across checkout line endings.
     files[key] = path.read_text(encoding="utf-8").encode("utf-8")
 guids = [re.search(rb"(?m)^guid: ([a-f0-9]{32})", data).group(1)
          for key, data in files.items() if key.endswith(".meta")]
@@ -37,6 +45,9 @@ with zipfile.ZipFile(archive, "w") as z:
         info = zipfile.ZipInfo(key, (2025, 1, 1, 0, 0, 0))
         z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 digest = hashlib.sha256(archive.read_bytes()).hexdigest().upper()
+if args.archive_only:
+    print(archive, digest)
+    raise SystemExit(0)
 index = Path("index.json")
 data = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {
     "name": "VCC-MCP", "id": "io.github.mcase28.vcc-mcp.repo", "url": listing,

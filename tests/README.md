@@ -2,6 +2,17 @@
 
 릴리스 ZIP을 만들 때만 Python 3.10 이상이 필요합니다. 이용자의 Unity 프로젝트에서는 Python을 설치할 필요가 없습니다.
 
+## 로컬 검증
+
+`python scripts/build.py --archive-only`로 ZIP만 만듭니다. 이 모드는 아직 배포하지 않은 버전을 index.json에 추가하지 않습니다. 설치용 ZIP에 포함되는 비텍스트 파일은 `Samples~/Navi/sheet.png` 하나입니다.
+
+### 아바타 테스트
+
+1. Windows에서 폐기 가능한 Unity 2022.3.22f1 Avatars 프로젝트(Base 및 Avatars 3.10.4)를 준비합니다. 독립형 2D2VRC와 Worlds SDK는 설치하지 않습니다.
+2. ZIP을 `Packages/io.github.mcase28.vcc-mcp/`에 풀고 `tests/StandeeSmoke.cs`를 `Assets/Editor/`, 패키지의 `Samples~/Navi/sheet.png`를 `Assets/Inputs/Navi.png`로 복사합니다.
+3. Unity 실행 인자로 `-batchmode -quit -projectPath <프로젝트> -executeMethod StandeeSmoke.Run -logFile <로그>`를 전달합니다. 그래픽 장치가 필요합니다. 매번 테스트 씬을 만들고 프로젝트 루트의 preview.png와 Navi.unitypackage를 갱신합니다.
+4. 로그에서 `[StandeeSmoke] PASS`와 종료 코드 0을 확인합니다. HTTP 초기화, VCC-MCP 서버와 아바타 가이드, 월드 도구 거부, 예제 불러오기, PNG 두 입력 방식의 결과 일치, 잘못된 입력 거부, 프리팹 검사, 씬 재개방, 렌더와 내보내기를 검사합니다. 실제 착용은 VRChat에서 확인합니다.
+
 ## 릴리스 준비
 
 1. `Package/package.json`의 version과 url을 함께 변경합니다. 이미 공개한 버전의 ZIP은 교체하지 않습니다.
@@ -9,7 +20,7 @@
 3. 아래 검증을 거쳐 변경사항을 커밋하고 해당 커밋에 `v<version>` 태그로 GitHub Release를 만듭니다. 생성된 ZIP을 이름 그대로 첨부합니다.
 4. 인증 없이 공개 목록과 ZIP을 내려받아 해시를 확인합니다. VCC에서 목록을 새로고침하고 테스트 월드의 Manage Project에서 사용 가능한 버전을 확인합니다.
 
-## 통합 테스트
+## 월드 통합 테스트
 
 아래 테스트는 별도로 만든 **폐기 가능한 VRChat 월드 프로젝트** 전용입니다. 씬과 프로젝트별 MCP 설정 파일을 쓰므로 실제 작업 프로젝트에는 테스트 파일을 복사하지 마세요. 테스트 스크립트는 릴리스 ZIP에 포함되지 않습니다.
 

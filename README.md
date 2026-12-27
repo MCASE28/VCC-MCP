@@ -1,6 +1,8 @@
 # VCC-MCP
 
-VRChat 월드를 만들기 위한 Unity MCP 패키지입니다. Unity Editor가 직접 MCP 서버를 열고, 에이전트가 활성 월드 씬에 프리팹과 프로젝트 에셋을 배치하고 UdonSharp 상호작용을 연결합니다. 별도 Node.js 서버, Python, Git 패키지 설치는 필요 없습니다.
+Unity에서 VRChat 월드를 편집하고 양면 PNG 등신대 아바타를 만드는 MCP 패키지입니다. Unity Editor가 직접 서버를 실행합니다. 설치된 SDK에 따라 Worlds 프로젝트는 월드 도구 18개, Avatars 프로젝트는 등신대 도구 4개를 제공합니다. 두 모드 모두 같은 제어판과 `vcc_mcp` 설정을 사용합니다.
+
+**버전 안내** 2D 등신대 기능은 0.4.0부터 포함됩니다. 0.3.1 이하의 공개 패키지는 월드 전용입니다. 릴리스 전에는 이 저장소의 `Package/package.json`을 Unity Package Manager의 **Add package from disk**로 선택하거나 테스트 ZIP을 새 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/`에 풉니다. 같은 패키지를 중복 설치하지 마세요.
 
 ## VCC에서 설치하기
 
@@ -10,12 +12,39 @@ VRChat 월드를 만들기 위한 Unity MCP 패키지입니다. Unity Editor가 
    https://raw.githubusercontent.com/MCASE28/VCC-MCP/main/index.json
    ```
 
-2. **Projects → 월드 프로젝트 → Manage Project**에서 **VCC-MCP** 옆의 **+**를 누릅니다. 저장소 등록은 한 번만 하면 됩니다. 새 월드마다 패키지를 추가하세요.
+2. **Projects → 대상 프로젝트 → Manage Project**에서 **VCC-MCP** 옆의 **+**를 누릅니다. 저장소 등록은 한 번만 하면 됩니다. 프로젝트마다 패키지를 추가하세요.
 3. Unity에서 패키지 컴파일이 끝나면 서버가 자동으로 시작됩니다. **Tools → VCC-MCP → Control Panel**을 열면 **서버 실행 중** 표시를 확인할 수 있습니다.
 4. **에이전트 → 자동 설정**에서 사용할 앱을 선택합니다. 해당 앱에서 같은 Unity 프로젝트 폴더를 열고 신뢰 여부를 확인한 뒤 MCP를 다시 연결합니다.
-5. 에이전트에게 `vcc_mcp의 world_status로 현재 프로젝트, 씬, Worlds SDK 버전을 확인해 줘`라고 요청합니다. Unity의 세션 목록에서도 접속한 클라이언트와 마지막 요청을 확인할 수 있습니다.
+5. 월드는 `world_status`, 아바타는 `avatar_status`로 현재 프로젝트와 씬, SDK 버전을 확인하세요. Unity의 세션 목록에서 연결과 마지막 요청을 확인할 수 있습니다.
 
-**지원 환경**은 Unity 2022.3과 VRChat SDK Worlds 3.10.0 이상입니다. Windows x64, Unity 2022.3.22f1, Worlds 3.10.6과 3.10.7에서 확인했습니다. VRChat 아바타 프로젝트와 일반 Unity 프로젝트는 지원하지 않습니다.
+Unity 2022.3에서 Worlds SDK 3.10.0 이상 또는 Avatars SDK 3.10.4 이상이 필요합니다. VPM은 공통 Base SDK만 요구합니다. 프로젝트에는 둘 중 한 종류의 SDK를 미리 설치하세요. Base 단독 또는 두 SDK를 모두 설치한 경우 서버가 시작되지 않습니다.
+
+## 2D 등신대 아바타
+
+1. Avatars 프로젝트에서 **Tools → VCC-MCP → Control Panel → 2D 등신대**를 선택합니다. 이전 독립 시제품을 쓰고 있다면 `io.github.mcase28.2d2vrc` 패키지를 먼저 제거하고 서버 설정은 `vcc_mcp`만 사용하세요. 기존 프리팹과 PNG는 그대로 유지됩니다.
+2. **Navi 예제 시트 가져오기** 또는 투명 전신 PNG를 사용합니다. 한 장은 왼쪽 절반에 앞면, 오른쪽 절반에 뒷면을 넣고 중앙에 투명 여백을 둡니다. 두 장은 앞뒤를 각각 지정합니다. 뒷면은 뒤에서 본 원화 그대로 사용하세요.
+3. 키와 눈높이 비율을 조절하고 **새 프리팹 생성 후 씬에 배치**를 누릅니다. 기본값은 키 1.65 m, 눈높이 89%, 시점은 패널 앞 4 cm입니다. 눈높이는 발바닥에서 눈까지 거리를 전체 키로 나눈 값입니다.
+4. `Assets/2D2VRC/Generated/`에 새 폴더를 생성합니다. 이름이 겹치면 번호를 붙여 기존 파일을 보존합니다. 씬 배치는 Undo로 취소할 수 있습니다. 저장은 직접 하세요.
+5. PC용 **VRChat SDK → Builder → Build & Test**에서 시점, 발 위치, 거울과 방향 전환을 확인합니다. 고정형 비휴머노이드로, 정확히 옆에서는 거의 보이지 않습니다. Live2D 런타임, 립싱크, 전신 추적, Quest는 지원하지 않습니다.
+
+| 도구 | 기능 |
+| --- | --- |
+| `avatar_status` | 프로젝트, 씬, Unity와 SDK 버전, 재생 및 컴파일 상태 |
+| `avatar_inspect` | 알파 128 이상인 두 면의 영역과 가로세로비 차이 검사 |
+| `avatar_build` | 텍스처, 재질, 양면 메시와 아바타 프리팹 생성. `place` 기본값은 false |
+| `avatar_validate` | 반환된 `prefab` 경로의 컴포넌트, 텍스처, 면 방향 및 시점을 검사 |
+
+에이전트에게 아래처럼 요청할 수 있습니다.
+
+> avatar_status로 SDK를 확인하고 Assets/Inputs/front.png와 Assets/Inputs/back.png를 avatar_inspect로 검사해 줘. 두 장으로 Navi를 키 1.65 m, 눈높이 0.89로 생성해서 씬에 배치한 뒤 avatar_validate 결과를 알려 줘.
+
+검사와 생성에는 `sheet` 또는 `front`와 `back`을 전달합니다. 예제 시트를 가져온 뒤 생성할 때의 인수 예시입니다.
+
+```json
+{"name":"Navi","sheet":"Assets/Navi-sheet.png","height":1.65,"eye":0.89,"place":true}
+```
+
+Assets 아래의 PNG만 읽습니다. 파일당 최대 4096 × 4096, 32 MiB입니다. 투명 여백 제거 후 양쪽에 8 px씩 패딩을 넣은 아틀라스도 4096 × 4096 이하여야 합니다. 양면은 각각 원래 비율을 유지한 채 높이와 발밑을 맞춥니다. 시점은 직접 조절하세요. 분리된 장식과 그림자가 높이 계산에 영향을 줄 수 있습니다. 원본 임포트 설정은 변경하지 않습니다. 생성 텍스처에도 원화가 포함됩니다. SDK 로그인, 업로드 및 클라이언트 검증은 별도입니다.
 
 ## 첫 월드 작업
 
@@ -34,7 +63,7 @@ VRChat 월드를 만들기 위한 Unity MCP 패키지입니다. Unity Editor가 
 | Cursor | `.cursor/mcp.json` |
 | VS Code / Copilot | `.vscode/mcp.json` |
 
-Unity에서 월드 프로젝트를 열 때마다 서버가 자동으로 시작됩니다. **서버 정지**를 누르면 스크립트를 다시 컴파일해도 정지 상태가 유지됩니다. 같은 세션에서 다시 사용하려면 **서버 시작**을 누르세요. 배치 모드에서는 자동으로 시작하지 않습니다.
+Unity에서 지원 프로젝트를 열 때마다 서버가 자동으로 시작됩니다. **서버 정지**를 누르면 스크립트를 다시 컴파일해도 정지 상태가 유지됩니다. 같은 세션에서 다시 사용하려면 **서버 시작**을 누르세요. 배치 모드에서는 자동으로 시작하지 않습니다.
 
 각 프로젝트는 별도의 포트와 임의 키가 포함된 URL을 사용합니다. 접속은 127.0.0.1로 한정되며 브라우저 Origin이 붙은 요청은 거부됩니다. 자동 설정은 프로젝트 파일만 갱신하며 기존 파일을 `Library/VCC-MCP`에 백업합니다. **설정 파일과 연결 URL에 키가 있으므로 공유하거나 커밋하지 마세요.** 기존 파일을 공유하고 있다면 복사 기능으로 개인 설정에 등록하세요.
 

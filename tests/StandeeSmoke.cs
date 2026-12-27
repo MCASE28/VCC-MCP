@@ -1,0 +1,171 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+// Copy into Assets/Editor in a disposable Avatar project and run with -executeMethod StandeeSmoke.Run.
+public static class StandeeSmoke
+{
+    const string Input = "Assets/Inputs/Navi.png";
+    const BindingFlags Flags = BindingFlags.NonPublic | BindingFlags.Static;
+    static readonly Type Server = Type.GetType("VccMcp.Editor.McpServer, VccMcp.Shared.Editor", true);
+    static string url, session;
+    static int id;
+    static void Require(bool ok, string reason)
+    {
+        if (!ok) throw new Exception(reason);
+    }
+
+    static JObject Request(string method, object parameters = null)
+    {
+        var json = JObject.FromObject(new { jsonrpc = "2.0", method, @params = parameters ?? new {} });
+        if (!method.StartsWith("notifications/")) json["id"] = ++id;
+        var task = Task.Run(() =>
+        {
+            var request = (HttpWebRequest)WebRequest.Create(url);
+            request.Proxy = null;
+            request.Method = "POST";
+            request.ContentType = "application/json";
+            request.Timeout = 30000;
+            if (session != null) request.Headers.Add("Mcp-Session-Id", session);
+            var data = Encoding.UTF8.GetBytes(json.ToString());
+            request.ContentLength = data.Length;
+            using (var stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+            using var response = (HttpWebResponse)request.GetResponse();
+            session = response.Headers["Mcp-Session-Id"] ?? session;
+            if (response.StatusCode == HttpStatusCode.Accepted) return null;
+            using var reader = new StreamReader(response.GetResponseStream());
+            return JObject.Parse(reader.ReadToEnd());
+        });
+        var pump = Server.GetMethod("Pump", Flags);
+        while (!task.IsCompleted) { pump.Invoke(null, null); Thread.Sleep(5); }
+        if (task.IsFaulted) throw new Exception("HTTP failed: " + task.Exception.GetBaseException().GetType().Name);
+        return task.Result;
+    }
+
+    static JObject Call(string name, object arguments, bool expectError = false)
+    {
+        var response = Request("tools/call", new { name, arguments });
+        var result = response["result"];
+        string text = (string)result["content"][0]["text"];
+        Require(((bool?)result["isError"] ?? false) == expectError, name + " failed: " + text);
+        Debug.Log("[StandeeSmoke] " + name + " " + text);
+        return expectError ? null : JObject.Parse(text);
+    }
+
+    public static void Run()
+    {
+        Require(Application.isBatchMode, "Disposable batch project only");
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        Server.GetMethod("Start", Flags).Invoke(null, null);
+        try
+        {
+            Require((bool)Server.GetProperty("Running", Flags).GetValue(null), "MCP bind failed");
+            url = (string)Server.GetProperty("Endpoint", Flags).GetValue(null);
+            var init = Request("initialize", new { protocolVersion = "2025-06-18", clientInfo = new { name = "standee-test", version = "1" }, capabilities = new {} });
+            Require((string)init["result"]["serverInfo"]["name"] == "VCC-MCP", "Wrong server");
+            Request("notifications/initialized");
+            const string uri = "vcc-mcp://avatar/guide";
+            Require((string)Request("resources/list")["result"]["resources"][0]["uri"] == uri, "Wrong guide");
+            Require(((string)Request("resources/read", new { uri })["result"]["contents"][0]["text"]).Contains("avatar_status"), "Guide");
+            Call("world_status", new {}, true);
+            Require(((JArray)Request("tools/list")["result"]["tools"]).Count == 4, "Tool count");
+            var window = Type.GetType("VccMcp.Editor.StandeePanel, VccMcp.Avatar.Editor", true);
+            var sample = (Texture2D)window.GetMethod("ImportSample", Flags).Invoke(null, null);
+            Require(sample && sample.width > 0, "Bundled sheet sample");
+            AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(sample));
+            Call("avatar_status", new {});
+            Call("avatar_inspect", new { sheet = Input });
+            Call("avatar_inspect", new { front = Input }, true);
+            Call("avatar_inspect", new { sheet = "Assets/../sheet.png" }, true);
+            Call("avatar_inspect", new { sheet = Input, back = Input }, true);
+            Call("avatar_build", new { sheet = Input, name = "Bad", height = 0 }, true);
+            var result = Call("avatar_build", new { sheet = Input, name = "Navi", height = 1.65, eye = .89, place = true });
+            string path = (string)result["prefab"];
+            var check = Call("avatar_validate", new { prefab = path });
+            Require(Mathf.Abs((float)check["eyeMeters"] - 1.4685f) < .001f, "View height");
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            Require(scene.rootCount == 1, "Placement");
+            string scenePath = Path.GetDirectoryName(path).Replace('\\','/') + "/Navi.unity";
+            Require(EditorSceneManager.SaveScene(scene, scenePath), "Save demo scene");
+            EditorSceneManager.OpenScene(scenePath);
+            Render();
+            TestPair(path);
+            AssetDatabase.ExportPackage(Path.GetDirectoryName(path).Replace('\\','/'),
+                "Navi.unitypackage", ExportPackageOptions.Recurse);
+            Require(File.Exists("Navi.unitypackage"), "Export failed");
+            Debug.Log("[StandeeSmoke] PASS " + scenePath);
+        }
+        finally
+        {
+            Server.GetMethod("Disconnect", Flags).Invoke(null, null);
+            Selection.activeObject = null;
+            Undo.ClearAll();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            EditorUtility.UnloadUnusedAssetsImmediate();
+        }
+    }
+
+    static void TestPair(string first)
+    {
+        var src = new Texture2D(2,2);
+        src.LoadImage(File.ReadAllBytes(Input));
+        string SavePart(int start, int width, string name)
+        {
+            var part = new Texture2D(width, src.height, TextureFormat.RGBA32, false);
+            part.SetPixels(src.GetPixels(start,0,width,src.height));
+            string file = AssetDatabase.GenerateUniqueAssetPath("Assets/Inputs/" + name + ".png");
+            File.WriteAllBytes(file, part.EncodeToPNG());
+            AssetDatabase.ImportAsset(file);
+            Object.DestroyImmediate(part);
+            return file;
+        }
+        int split = src.width / 2;
+        var front = SavePart(0, split, "front");
+        var back = SavePart(split, src.width - split, "back");
+        Object.DestroyImmediate(src);
+        var other = Call("avatar_build", new { name = "Navi", front, back });
+        string second = (string)other["prefab"];
+        Require(first != second && File.Exists(first), "Output collision");
+        byte[] Atlas(string prefab) => File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(prefab), "Views.png"));
+        Require(Convert.ToBase64String(Atlas(first)) == Convert.ToBase64String(Atlas(second)), "Pair atlas mismatch");
+        Require(UnityEngine.SceneManagement.SceneManager.GetActiveScene().rootCount == 1, "Unexpected placement");
+        AssetDatabase.DeleteAsset(Path.GetDirectoryName(second).Replace('\\','/'));
+    }
+
+    static void Render()
+    {
+        var camera = new GameObject("Preview").AddComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(.78f,.84f,.90f);
+        camera.orthographic = true;
+        camera.orthographicSize = .92f;
+        var target = RenderTexture.GetTemporary(512, 1024, 24);
+        camera.targetTexture = target;
+        var result = new Texture2D(1536,1024,TextureFormat.RGB24,false);
+        int i = 0;
+        foreach (float angle in new[] { 0f, 55f, 180f })
+        {
+            var center = new Vector3(0,.825f,0);
+            camera.transform.position = center + Quaternion.Euler(0,angle,0) * Vector3.forward * 3;
+            camera.transform.LookAt(center);
+            camera.Render();
+            RenderTexture.active = target;
+            result.ReadPixels(new Rect(0,0,512,1024),512*i++,0);
+        }
+        File.WriteAllBytes("preview.png",result.EncodeToPNG());
+        RenderTexture.active = null;
+        camera.targetTexture = null;
+        RenderTexture.ReleaseTemporary(target);
+        Object.DestroyImmediate(camera.gameObject);
+        Object.DestroyImmediate(result);
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "VccMcp.Avatar.Editor",
+  "references": ["VccMcp.Shared.Editor", "VRC.SDK3A"],
+  "includePlatforms": ["Editor"],
+  "defineConstraints": ["VCC_MCP_AVATAR", "!VCC_MCP_WORLD"],
+  "versionDefines": [
+    { "name": "com.vrchat.avatars", "expression": "3.10.4", "define": "VCC_MCP_AVATAR" },
+    { "name": "com.vrchat.worlds", "expression": "", "define": "VCC_MCP_WORLD" }
+  ]
+}
