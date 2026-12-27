@@ -169,7 +169,7 @@ namespace VccMcp.Editor
                 throw new ArgumentException("Unknown or superseded job. Call world_status without waitFor.");
             if (name == "world_status") return new {
                 project = Path.GetFileName(Directory.GetCurrentDirectory()), unity = Application.unityVersion,
-                sdk = McpServer.Tools.SdkVersion, target = McpServer.Tools.Target,
+                sdk = McpServer.Tools.SdkVersion, target = McpServer.Tools.Target, package = PackageUpdates.Status,
                 scene = Scene.path, dirty = Scene.isDirty, descriptors = worlds.Length, ready,
                 canEdit = ready && worlds.Length == 1,
                 compiling = EditorApplication.isCompiling, updating = EditorApplication.isUpdating,

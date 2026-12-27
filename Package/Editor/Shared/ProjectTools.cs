@@ -23,7 +23,8 @@ namespace VccMcp.Editor
             $"Active project: {Title} ({SdkPackage}). Call {StatusTool} first and confirm the project, SDK and scene. " +
             $"Use only {ToolPrefix}* tools listed by this server. If the task targets a different project or SDK, " +
             "stop before editing and reconnect to the intended Unity project. Never switch SDKs to satisfy a tool call. " +
-            Workflow;
+            "Check package.updateAvailable in the status reply. If true, mention the VCC Manage Project update. " +
+            "Never replace the installed package without a user request. " + Workflow;
 
         internal object Target => new { projectType = ProjectType, sdkPackage = SdkPackage,
             toolPrefix = ToolPrefix, statusTool = StatusTool };

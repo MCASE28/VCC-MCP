@@ -94,6 +94,19 @@ public static class StandeeSmoke
             Require(sample && sample.width > 0, "Bundled sheet sample");
             AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(sample));
             var status = Call("2davatar_status", new {});
+            var updates = Server.Assembly.GetType("VccMcp.Editor.PackageUpdates", true);
+            Require((string)status["package"]["installed"] == (string)init["result"]["serverInfo"]["version"], "Version mismatch");
+            var versions = new JObject();
+            foreach (var version in new[] { "0.4.9", "0.4.10", "0.5.0-beta.1", "1.0.0" })
+                versions[version] = JObject.FromObject(new { version, unity = version == "1.0.0" ? "6000.0" : "2022.3" });
+            var repo = new JObject { ["id"] = "io.github.mcase28.vcc-mcp.repo", ["packages"] =
+                new JObject { ["io.github.mcase28.vcc-mcp"] = new JObject { ["versions"] = versions } } };
+            string Latest(JObject data) => (string)updates.GetMethod("LatestStable", Flags).Invoke(null, new object[] { data.ToString() });
+            Require(Latest(new JObject { ["repo"] = repo }) == "0.4.10", "Stable version selection");
+            repo["id"] = "other";
+            Require(Latest(repo) == null, "Other repositories must be ignored");
+            updates.GetMethod("Refresh", Flags).Invoke(null, null);
+            Call("2davatar_status", new {});
             Require(JToken.DeepEquals(status["target"], JObject.FromObject(new {
                 projectType = "avatar", sdkPackage = "com.vrchat.avatars",
                 toolPrefix = "2davatar_", statusTool = "2davatar_status"

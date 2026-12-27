@@ -2,7 +2,7 @@
 
 Unity에서 VRChat 월드를 편집하고 양면 PNG 등신대 아바타를 만드는 MCP 패키지입니다. Unity Editor가 직접 서버를 실행합니다. 설치된 SDK에 따라 Worlds 프로젝트는 월드 도구 18개, Avatars 프로젝트는 등신대 도구 4개를 제공합니다. 두 모드 모두 같은 제어판과 `vcc_mcp` 설정을 사용합니다.
 
-**버전 안내** 2D 등신대 기능은 0.4.0부터 포함됩니다. 0.3.1 이하의 공개 패키지는 월드 전용입니다. 릴리스 전에는 이 저장소의 `Package/package.json`을 Unity Package Manager의 **Add package from disk**로 선택하거나 테스트 ZIP을 새 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/`에 풉니다. 같은 패키지를 중복 설치하지 마세요.
+**버전 안내** 0.4.0부터 Unity 2022.3에서 월드와 2D 등신대 아바타를 지원합니다. 0.3.1 이하는 월드 전용입니다. Unity 2019, 2021, Unity 6은 지원하지 않습니다.
 
 ## VCC에서 설치하기
 
@@ -16,6 +16,12 @@ Unity에서 VRChat 월드를 편집하고 양면 PNG 등신대 아바타를 만�
 3. Unity에서 패키지 컴파일이 끝나면 서버가 자동으로 시작됩니다. **Tools → VCC-MCP → Control Panel**을 열면 **서버 실행 중** 표시를 확인할 수 있습니다.
 4. **에이전트 → 자동 설정**에서 사용할 앱을 선택합니다. 해당 앱에서 같은 Unity 프로젝트 폴더를 열고 신뢰 여부를 확인한 뒤 MCP를 다시 연결합니다.
 5. 월드는 `world_status`, 아바타는 `2davatar_status`로 현재 프로젝트와 씬, SDK 버전을 확인하세요. Unity의 세션 목록에서 연결과 마지막 요청을 확인할 수 있습니다.
+
+## 기존 프로젝트 업데이트
+
+설치 버전은 프로젝트별로 유지됩니다. **0.3.1 이하에서 처음 올릴 때**는 Unity를 닫고 VCC에서 **Projects → Manage Project → VCC-MCP → Latest Version**을 선택하세요. 버전이 보이지 않으면 저장소를 활성화하고 목록을 새로고침하세요. 기존 서버 설정은 유지됩니다.
+
+0.4.0부터 에디터 시작 시 Windows VCC의 로컬 저장소 목록에서 Unity 2022.3용 정식 버전을 비교합니다. 새 버전이 있으면 Console과 제어판에 알리고 `world_status` 또는 `2davatar_status`의 `package`에도 표시합니다. VCC에서 목록을 새로고침한 뒤 제어판의 **목록 다시 읽기**를 누르면 다시 확인합니다. 캐시가 오래되면 결과도 오래될 수 있고, 목록이 없으면 `updateAvailable`은 null입니다. 패키지를 자동으로 내려받거나 프로젝트 파일을 덮어쓰지 않습니다.
 
 ## 프로젝트 자동 선택
 

@@ -25,6 +25,7 @@ namespace VccMcp.Editor
         }
 
         void OnInspectorUpdate() => Repaint();
+        void OnEnable() => PackageUpdates.Refresh();
 
         void OnGUI()
         {
@@ -86,6 +87,14 @@ namespace VccMcp.Editor
             Line("자동 선택", $"{tools.Title}  ·  {tools.ToolPrefix}*");
             Line("설치된 SDK", tools.SdkPackage);
             Line("첫 호출", tools.StatusTool);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("VCC-MCP", PackageUpdates.Installed ?? "확인 중");
+                if (GUILayout.Button("목록 다시 읽기", GUILayout.Width(104))) PackageUpdates.Refresh();
+            }
+            if (PackageUpdates.Available)
+                EditorGUILayout.HelpBox($"VCC 목록에 {PackageUpdates.Latest} 버전이 있습니다. Unity를 닫고 VCC → Manage Project에서 업데이트하세요.", MessageType.Info);
+            else EditorGUILayout.LabelField("VCC 로컬 목록", PackageUpdates.Latest ?? "VCC에서 목록을 새로고침하세요.");
             Line("씬", string.IsNullOrEmpty(scene.name) ? "저장되지 않은 씬" : scene.name);
             Line("에디터", EditorApplication.isPlayingOrWillChangePlaymode ? "Play Mode · 편집 중지" :
                 EditorApplication.isCompiling ? "컴파일 중" : "Edit Mode");

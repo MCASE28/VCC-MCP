@@ -47,7 +47,7 @@ namespace VccMcp.Editor
                 case StatusTool:
                     return new { project = Directory.GetParent(Application.dataPath).Name, unity = Application.unityVersion,
                         scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
-                        sdk = McpServer.Tools.SdkVersion, target = McpServer.Tools.Target,
+                        sdk = McpServer.Tools.SdkVersion, target = McpServer.Tools.Target, package = PackageUpdates.Status,
                         playing = EditorApplication.isPlaying, compiling = EditorApplication.isCompiling };
                 case ValidateTool:
                     return Validate((string)args["prefab"]);

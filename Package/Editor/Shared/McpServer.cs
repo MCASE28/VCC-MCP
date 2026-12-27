@@ -70,6 +70,7 @@ namespace VccMcp.Editor
             EditorApplication.quitting += Stop;
             if (!Application.isBatchMode)
             {
+                EditorApplication.delayCall += PackageUpdates.OnEditorReady;
                 // Rebind as soon as the new domain loads. Pump still runs on editor updates.
                 if (SessionState.GetString(Pref + "clients", "").Length != 0) StartForSession();
                 if (!Running) EditorApplication.delayCall += StartForSession;
@@ -268,7 +269,7 @@ namespace VccMcp.Editor
                 Result(new {
                     protocolVersion = Protocols.Contains(requested) ? requested : Protocols[0],
                     capabilities = new { tools = new { }, resources = new { } },
-                    serverInfo = new { name = "VCC-MCP", version = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(McpServer).Assembly).version },
+                    serverInfo = new { name = "VCC-MCP", version = PackageUpdates.Installed },
                     instructions = Tools.Guide
                 });
                 return;
