@@ -40,7 +40,12 @@ async def main():
                 "world_refresh", "world_compile", "world_console", "world_play", "world_screenshot",
             }
             assert len((await session.list_resources()).resources) == 1
-            await session.read_resource("vcc-mcp://world/guide")
+            guide = await session.read_resource("vcc-mcp://world/guide")
+            assert guide.contents[0].text == init.instructions
+            assert all(s in init.instructions for s in ("com.vrchat.worlds", "world_*", "world_status", "stop before editing"))
+            assert "2davatar_" not in init.instructions
+            wrong = await session.call_tool("2davatar_status", {})
+            assert wrong.is_error and "world_status" in wrong.content[0].text
 
             async def call(tool, error=False, **kwargs):
                 result = await session.call_tool(tool, kwargs)
@@ -49,7 +54,10 @@ async def main():
                 assert result.is_error == error, text
                 return None if error else json.loads(text)
 
-            assert not (await call("world_status"))["canEdit"]
+            initial = await call("world_status")
+            assert not initial["canEdit"]
+            assert initial["target"] == dict(projectType="world", sdkPackage="com.vrchat.worlds",
+                                              toolPrefix="world_", statusTool="world_status")
             await call("world_place", shape="cube", error=True)
             await call("world_setup")
             await call("world_setup", error=True)

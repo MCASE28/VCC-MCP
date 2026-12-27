@@ -10,12 +10,13 @@ namespace VccMcp.Editor
 {
     internal static class StandeeTools
     {
-        internal const string StatusTool = "2davatar_status";
-        const string InspectTool = "2davatar_inspect";
-        const string BuildTool = "2davatar_build";
-        const string ValidateTool = "2davatar_validate";
+        internal const string Prefix = "2davatar_";
+        const string StatusTool = Prefix + "status";
+        const string InspectTool = Prefix + "inspect";
+        const string BuildTool = Prefix + "build";
+        const string ValidateTool = Prefix + "validate";
         internal const string Guide =
-            "VRChat Avatars only. Start with " + StatusTool + ". Use Assets/ PNG paths. " +
+            "Use Assets/ PNG paths. " +
             "Supply sheet (left front, right back) or both front and back. Inspect with " + InspectTool +
             " before creating a static two-sided PC standee with " + BuildTool + ". New assets only. " +
             "Validate the returned prefab path with " + ValidateTool + ". No scene save, upload or login.";
@@ -46,7 +47,7 @@ namespace VccMcp.Editor
                 case StatusTool:
                     return new { project = Directory.GetParent(Application.dataPath).Name, unity = Application.unityVersion,
                         scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
-                        sdk = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.vrchat.avatars/package.json")?.version,
+                        sdk = McpServer.Tools.SdkVersion, target = McpServer.Tools.Target,
                         playing = EditorApplication.isPlaying, compiling = EditorApplication.isCompiling };
                 case ValidateTool:
                     return Validate((string)args["prefab"]);
@@ -61,7 +62,7 @@ namespace VccMcp.Editor
                         if (place) Place(path);
                         return new { prefab = path, placed = place, validation };
                     }
-                default: throw new ArgumentException("Unknown tool.");
+                default: throw McpServer.Tools.UnknownTool();
             }
         }
 

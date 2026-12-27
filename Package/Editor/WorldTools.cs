@@ -23,7 +23,7 @@ namespace VccMcp.Editor
             "front-lit and backlit. Check dark faces and clipping near decorative lights. Compare world color and brightness " +
             "before and after. Report Unity material checks separately from VRChat Build & Test with a real avatar without self-lighting. ";
         internal const string Guide =
-            "VRChat Worlds only. Check world_status, then world_find and world_inspect. Use instance IDs from the active scene. " +
+            "Use world_find and world_inspect before edits. Use instance IDs from the active scene. " +
             "Only on explicit world setup requests use world_setup to add the SDK world prefab. Work in Edit Mode. " +
             "Positions and Euler angles are local to parent, in metres and degrees. Imported prefabs stay linked. " +
             "Use world_interaction for local buttons, trigger zones and seats. No networking is implied. " +
@@ -155,7 +155,7 @@ namespace VccMcp.Editor
 
         internal static object Call(string name, JObject args)
         {
-            if (name == null || !Tools.TryGetValue(name, out var tool)) throw new ArgumentException("Unknown world tool");
+            if (name == null || !Tools.TryGetValue(name, out var tool)) throw McpServer.Tools.UnknownTool();
             Check((JObject)tool["inputSchema"], args, name);
             if (name == "world_console") return EditorLogs.Read(args);
             if (name == "world_play" && (string)args["action"] != "start")
@@ -169,7 +169,7 @@ namespace VccMcp.Editor
                 throw new ArgumentException("Unknown or superseded job. Call world_status without waitFor.");
             if (name == "world_status") return new {
                 project = Path.GetFileName(Directory.GetCurrentDirectory()), unity = Application.unityVersion,
-                sdk = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.vrchat.worlds/package.json")?.version,
+                sdk = McpServer.Tools.SdkVersion, target = McpServer.Tools.Target,
                 scene = Scene.path, dirty = Scene.isDirty, descriptors = worlds.Length, ready,
                 canEdit = ready && worlds.Length == 1,
                 compiling = EditorApplication.isCompiling, updating = EditorApplication.isUpdating,

@@ -82,6 +82,10 @@ namespace VccMcp.Editor
             var scene = SceneManager.GetActiveScene();
             Heading("현재 프로젝트");
             Line("프로젝트", Path.GetFileName(Directory.GetCurrentDirectory()));
+            var tools = McpServer.Tools;
+            Line("자동 선택", $"{tools.Title}  ·  {tools.ToolPrefix}*");
+            Line("설치된 SDK", tools.SdkPackage);
+            Line("첫 호출", tools.StatusTool);
             Line("씬", string.IsNullOrEmpty(scene.name) ? "저장되지 않은 씬" : scene.name);
             Line("에디터", EditorApplication.isPlayingOrWillChangePlaymode ? "Play Mode · 편집 중지" :
                 EditorApplication.isCompiling ? "컴파일 중" : "Edit Mode");
@@ -150,7 +154,7 @@ namespace VccMcp.Editor
                 }
                 EditorGUILayout.Space(4);
             }
-            EditorGUILayout.HelpBox($"포트 또는 키를 바꾸면 자동 설정을 다시 누르세요. 에이전트에서 {McpServer.Tools.StatusTool}를 호출해 프로젝트와 씬을 확인하세요.", MessageType.None);
+            EditorGUILayout.HelpBox($"설치된 SDK에 따라 {McpServer.Tools.ToolPrefix}* 도구가 선택됐습니다. {McpServer.Tools.StatusTool}로 프로젝트와 씬을 확인하세요. 대상이 다르면 해당 프로젝트에서 다시 연결하세요. 포트 또는 키 변경 후에는 자동 설정을 다시 누르세요.", MessageType.None);
         }
 
         void Heading(string text)

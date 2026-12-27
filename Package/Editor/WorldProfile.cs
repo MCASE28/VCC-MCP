@@ -9,9 +9,10 @@ namespace VccMcp.Editor
         static WorldProfile() => McpServer.Initialize(new WorldProfile());
 
         internal override string Title => "VRChat Worlds";
-        internal override string StatusTool => "world_status";
-        internal override string Uri => "vcc-mcp://world/guide";
-        internal override string Guide => WorldTools.Guide;
+        internal override string ProjectType => "world";
+        internal override string SdkPackage => "com.vrchat.worlds";
+        internal override string ToolPrefix => "world_";
+        protected override string Workflow => WorldTools.Guide;
         internal override object Catalog => WorldTools.Catalog;
         internal override object Call(string name, JObject args) => WorldTools.Call(name, args);
         internal override string BusyJob => EditorJobs.Busy ? EditorJobs.Current.id : null;

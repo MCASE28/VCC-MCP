@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 
@@ -10,9 +11,26 @@ namespace VccMcp.Editor
     internal abstract class ProjectTools
     {
         internal abstract string Title { get; }
-        internal abstract string StatusTool { get; }
-        internal abstract string Uri { get; }
-        internal abstract string Guide { get; }
+        internal abstract string ProjectType { get; }
+        internal abstract string SdkPackage { get; }
+        internal abstract string ToolPrefix { get; }
+        internal string StatusTool => ToolPrefix + "status";
+        internal string Uri => $"vcc-mcp://{ProjectType}/guide";
+        protected abstract string Workflow { get; }
+
+        // The SDK-specific assembly registers this profile at editor load, even in an empty scene.
+        internal string Guide =>
+            $"Active project: {Title} ({SdkPackage}). Call {StatusTool} first and confirm the project, SDK and scene. " +
+            $"Use only {ToolPrefix}* tools listed by this server. If the task targets a different project or SDK, " +
+            "stop before editing and reconnect to the intended Unity project. Never switch SDKs to satisfy a tool call. " +
+            Workflow;
+
+        internal object Target => new { projectType = ProjectType, sdkPackage = SdkPackage,
+            toolPrefix = ToolPrefix, statusTool = StatusTool };
+        internal string SdkVersion => UnityEditor.PackageManager.PackageInfo
+            .FindForAssetPath($"Packages/{SdkPackage}/package.json")?.version;
+        internal ArgumentException UnknownTool() =>
+            new ArgumentException($"Unknown tool for {Title}. Check {StatusTool} and tools/list before editing.");
         internal abstract object Catalog { get; }
         internal abstract object Call(string name, JObject args);
 

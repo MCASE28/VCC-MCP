@@ -78,18 +78,26 @@ public static class StandeeSmoke
             Require((string)Request("resources/list")["result"]["resources"][0]["uri"] == uri, "Wrong guide");
             string guide = (string)Request("resources/read", new { uri })["result"]["contents"][0]["text"];
             Require(guide == (string)init["result"]["instructions"], "Guide differs from instructions");
+            Require(guide.Contains("com.vrchat.avatars") && guide.Contains("2davatar_*") &&
+                guide.Contains("stop before editing") && !guide.Contains("world_"), "Wrong SDK instructions");
             var expected = new[] { "2davatar_status", "2davatar_inspect", "2davatar_build", "2davatar_validate" };
             var names = Request("tools/list")["result"]["tools"].Select(t => (string)t["name"]).ToArray();
             Require(names.Length == expected.Length && expected.All(n => names.Contains(n) && guide.Contains(n)),
                 "Unexpected avatar tool names or incomplete guide");
-            Call("world_status", new {}, true);
+            var wrong = Request("tools/call", new { name = "world_status", arguments = new {} })["result"];
+            Require((bool)wrong["isError"] && ((string)wrong["content"][0]["text"]).Contains("2davatar_status"),
+                "Wrong SDK should redirect to the available status tool");
             Call("avatar_status", new {}, true);
             Call("3davatar_status", new {}, true);
             var window = Type.GetType("VccMcp.Editor.StandeePanel, VccMcp.Avatar.Editor", true);
             var sample = (Texture2D)window.GetMethod("ImportSample", Flags).Invoke(null, null);
             Require(sample && sample.width > 0, "Bundled sheet sample");
             AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(sample));
-            Call("2davatar_status", new {});
+            var status = Call("2davatar_status", new {});
+            Require(JToken.DeepEquals(status["target"], JObject.FromObject(new {
+                projectType = "avatar", sdkPackage = "com.vrchat.avatars",
+                toolPrefix = "2davatar_", statusTool = "2davatar_status"
+            })), "Incorrect avatar target");
             Call("2davatar_inspect", new { sheet = Input });
             Call("2davatar_inspect", new { front = Input }, true);
             Call("2davatar_inspect", new { sheet = "Assets/../sheet.png" }, true);
