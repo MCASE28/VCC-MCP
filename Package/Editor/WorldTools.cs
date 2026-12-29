@@ -17,11 +17,11 @@ namespace VccMcp.Editor
 {
     internal static partial class WorldTools
     {
-        const string AvatarLighting =
-            "Design world lighting for avatars without their own lights or emission compensation. " +
+        const string WorldLighting =
+            "Design world lighting for players without their own lights or emission compensation. " +
             "Check Player, PlayerLocal and MirrorReflection at spawn, seats, stage and windows, seated and standing, " +
-            "front-lit and backlit. Check dark faces and clipping near decorative lights. Compare world color and brightness " +
-            "before and after. Report Unity material checks separately from VRChat Build & Test with a real avatar without self-lighting. ";
+            "front-lit and backlit. Check visibility and clipping near decorative lights. Compare world color and brightness " +
+            "before and after. Report Unity material checks separately from VRChat Build & Test. ";
         internal const string Guide =
             "Use world_find and world_inspect before edits. Use instance IDs from the active scene. " +
             "Only on explicit world setup requests use world_setup to add the SDK world prefab. Work in Edit Mode. " +
@@ -31,7 +31,7 @@ namespace VccMcp.Editor
             "For queued operations honor retryAfterMs (milliseconds) on both the initial job and status responses. " +
             "Poll world_status with waitFor set to the job id until job.status is succeeded or failed. If disconnected during reload, " +
             "back off and retry only world_status with the same id, never resubmit the job. Check world_console on failures. " +
-            AvatarLighting +
+            WorldLighting +
             "Check world_validate, save only when requested, test with world_play in ClientSim and verify multiplayer in VRChat.";
 
         static readonly Dictionary<string, JObject> Tools = new Dictionary<string, JObject>();
@@ -59,7 +59,7 @@ namespace VccMcp.Editor
             Define("world_udon", "Attach or update a compiled UdonSharp program by fully qualified className. fields maps public field names to scalars, vectors or scene IDs.", "id! className! fields");
             Define("world_validate", "Check descriptor, stations, Udon programs, interaction references and missing scripts.");
             Define("world_save", "Save the active world. An unsaved scene requires a new Assets/...unity scenePath. Never overwrites another scene.", "scenePath");
-            Define("world_light", "Create a baked or realtime point or spot light, with RGB [0..1]. Plan for avatars without self-lighting on Player, PlayerLocal and MirrorReflection.", "color intensity range spotAngle baked" + pose);
+            Define("world_light", "Create a baked or realtime point or spot light, with RGB [0..1]. Check visibility without self-lighting on Player, PlayerLocal and MirrorReflection.", "color intensity range spotAngle baked" + pose);
             Define("world_batch", "Run up to 25 world_place, world_transform, world_light and world_interaction operations in one Undo group. Each item is {name,arguments}.", "commands!");
         }
 

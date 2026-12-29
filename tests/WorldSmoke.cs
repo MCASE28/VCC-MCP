@@ -17,10 +17,30 @@ namespace VccMcp.Editor
     // Installed in a disposable copy of the package only.
     public static class WorldSmoke
     {
+        const string StartupPending = "VccTest.WorldSmoke.StartupPending";
         static double timeout;
+
+        static void CheckPackageUpdates()
+        {
+            var versions = new JObject();
+            foreach (var version in new[] { "0.5.9", "0.5.10", "0.6.0-beta.1", "1.0.0" })
+                versions[version] = JObject.FromObject(new { version, unity = version == "1.0.0" ? "6000.0" : "2022.3" });
+            var repo = new JObject {
+                ["id"] = McpServer.Package + ".repo",
+                ["packages"] = new JObject { [McpServer.Package] = new JObject { ["versions"] = versions } }
+            };
+            if (PackageUpdates.LatestStable(repo.ToString()) != "0.5.10" ||
+                PackageUpdates.LatestStable(new JObject { ["repo"] = repo }.ToString()) != "0.5.10")
+                throw new Exception("Expected the latest stable Unity 2022.3 version");
+            repo["id"] = "other";
+            if (PackageUpdates.LatestStable(repo.ToString()) != null)
+                throw new Exception("Other repositories must be ignored");
+            PackageUpdates.Refresh();
+        }
 
         public static void CheckSessionStartup()
         {
+            CheckPackageUpdates();
             if (!Application.isBatchMode || McpServer.Running)
                 throw new Exception("The batch test must start without a listener");
             string endpoint = McpServer.Endpoint;
@@ -35,8 +55,29 @@ namespace VccMcp.Editor
 
         public static void Start()
         {
-            // Let the Worlds SDK create its initial template before opening the empty test scene.
-            EditorApplication.delayCall += Begin;
+            if (!Application.isBatchMode) throw new Exception("Disposable batch test only.");
+            SessionState.SetBool(StartupPending, true);
+            ResumeStartup();
+        }
+
+        // On first import the SDK can change scripting defines and trigger a domain reload.
+        // Let it finish before locking reloads or publishing the test endpoint.
+        [InitializeOnLoadMethod]
+        static void ResumeStartup()
+        {
+            if (!SessionState.GetBool(StartupPending, false)) return;
+            timeout = EditorApplication.timeSinceStartup + 180;
+            EditorApplication.delayCall += () => EditorApplication.update += WaitForEditor;
+        }
+
+        static void WaitForEditor()
+        {
+            bool busy = EditorApplication.isCompiling || EditorApplication.isUpdating;
+            if (busy && EditorApplication.timeSinceStartup < timeout) return;
+            EditorApplication.update -= WaitForEditor;
+            SessionState.EraseBool(StartupPending);
+            if (busy) Fail(new TimeoutException("Editor startup timeout"));
+            else Begin();
         }
 
         static void Begin()
@@ -58,6 +99,7 @@ namespace VccMcp.Editor
             try
             {
                 if (EditorApplication.timeSinceStartup > timeout) throw new TimeoutException("Udon compile timeout");
+                if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
                 var asset = UdonSharpEditorUtility.GetUdonSharpProgramAsset(typeof(WorldAction));
                 if (!asset || !asset.SerializedProgramAsset || asset.SerializedProgramAsset.RetrieveProgram() == null) return;
                 EditorApplication.update -= Wait;

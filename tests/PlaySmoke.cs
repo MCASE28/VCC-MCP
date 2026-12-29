@@ -17,6 +17,9 @@ namespace VccMcp.Editor
 
         public static void Start()
         {
+#if !ENABLE_INPUT_SYSTEM
+            throw new InvalidOperationException("Enable the Input System in the test project before running ClientSim.");
+#else
             EditorSceneManager.OpenScene(File.ReadAllText("Library/verify.txt"));
             var ground = GameObject.Find("Ground") ?? GameObject.CreatePrimitive(PrimitiveType.Cube);
             ground.name = "Ground";
@@ -27,6 +30,7 @@ namespace VccMcp.Editor
             SessionState.SetBool(Key, true);
             Resume();
             EditorApplication.EnterPlaymode();
+#endif
         }
 
         [InitializeOnLoadMethod]
