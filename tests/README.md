@@ -4,7 +4,22 @@
 
 ## 로컬 검증
 
-`python scripts/build.py --archive-only`로 ZIP만 만듭니다. 이 모드는 아직 배포하지 않은 버전을 index.json에 추가하지 않습니다. ZIP에는 월드 패키지의 매니페스트와 Editor 및 Runtime 파일만 들어갑니다.
+`python scripts/build.py --archive-only`로 ZIP만 만듭니다. 이 모드는 아직 배포하지 않은 버전을 index.json에 추가하지 않습니다. 설치용 ZIP에 포함되는 비텍스트 파일은 `Samples~/Navi/sheet.png` 하나입니다.
+
+### 아바타 테스트
+
+1. Windows에서 폐기 가능한 Unity 2022.3.22f1 Avatars 프로젝트(Base 및 Avatars 3.10.4)를 준비합니다. 독립형 2D2VRC와 Worlds SDK는 설치하지 않습니다.
+2. ZIP을 `Packages/io.github.mcase28.vcc-mcp/`에 풀고 `tests/StandeeSmoke.cs`를 `Assets/Editor/`, 패키지의 `Samples~/Navi/sheet.png`를 `Assets/Inputs/Navi.png`로 복사합니다.
+3. Unity 실행 인자로 `-batchmode -quit -projectPath <프로젝트> -executeMethod StandeeSmoke.Run -logFile <로그>`를 전달합니다. 그래픽 장치가 필요합니다. 매번 테스트 씬을 만들고 프로젝트 루트의 preview.png와 Navi.unitypackage를 갱신합니다.
+4. 로그에서 `[StandeeSmoke] PASS`와 종료 코드 0을 확인합니다. HTTP 초기화, VCC-MCP 서버와 아바타 가이드, 등신대 도구 4개만 노출, 월드 도구 거부, 평면 메시, 예제 불러오기, PNG 두 입력 방식의 결과 일치, 잘못된 입력 거부, 프리팹 검사, 씬 재개방, 렌더와 내보내기를 검사합니다. 실제 착용은 VRChat에서 확인합니다.
+
+#### 2D 등신대 착석 확인
+
+전신 등신대는 본 없이 양면 평면으로 유지합니다. VR 트래커 연동은 제외합니다. 착석 동작은 아직 검증하지 않았으며 `StandeeSmoke`의 통과 범위에 포함되지 않습니다.
+
+1. VRChat에서 같은 등신대로 서기 → 착석 → 일어서기를 반복합니다. 일반 앉기 동작과 의자(VRCStation) 착석을 구분해 기록합니다.
+2. 본인 시점에서 눈높이 변화를 확인하고, 거울이나 다른 사용자 시점에서 허리와 좌석의 높이 차이, 하반신이 의자나 바닥을 뚫는 정도, 일어난 뒤 원래 위치로 돌아오는지 확인합니다.
+3. 원화의 허리 부근을 좌석 높이에 맞추는 방식은 후보입니다. 기본 동작을 확인한 뒤 조정이 필요한지 판단합니다. 검증 전에는 모든 원화에 같은 허리 높이 비율을 적용하지 않습니다.
 
 ## 릴리스 준비
 

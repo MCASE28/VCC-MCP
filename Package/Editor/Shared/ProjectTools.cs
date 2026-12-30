@@ -3,10 +3,11 @@ using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 
 [assembly: InternalsVisibleTo("VccMcp.Editor")]
+[assembly: InternalsVisibleTo("VccMcp.Avatar.Editor")]
 
 namespace VccMcp.Editor
 {
-    // Keep UdonSharp and ClientSim dependencies in the world editor assembly.
+    // Only the SDK-specific editor assembly depends on UdonSharp or Avatar components.
     internal abstract class ProjectTools
     {
         internal abstract string Title { get; }
@@ -34,8 +35,10 @@ namespace VccMcp.Editor
         internal abstract object Catalog { get; }
         internal abstract object Call(string name, JObject args);
 
-        internal abstract string BusyJob { get; }
-        internal abstract string JobSummary { get; }
-        internal abstract string JobError { get; }
+        internal virtual string[] Tabs { get; } = { "서버 · 세션", "에이전트" };
+        internal virtual void DrawPanel() { }
+        internal virtual string BusyJob => null;
+        internal virtual string JobSummary => null;
+        internal virtual string JobError => null;
     }
 }

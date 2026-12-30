@@ -26,6 +26,10 @@ for path in package.rglob("*"):
     key = path.relative_to(package).as_posix()
     if path.is_dir():
         continue
+    if key == "Samples~/Navi/sheet.png":
+        files[key] = path.read_bytes()
+        assert files[key].startswith(b"\x89PNG\r\n\x1a\n")
+        continue
     if key not in {"package.json", "package.json.meta", "Editor.meta", "Runtime.meta"}:
         if not key.startswith(("Editor/", "Runtime/")) or path.suffix not in {".cs", ".meta", ".asset", ".asmdef"}:
             raise ValueError(f"Unexpected package file: {key}")

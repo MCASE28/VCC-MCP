@@ -2,8 +2,9 @@
   "name": "VccMcp.Editor",
   "references": ["VccMcp.Shared.Editor", "VccMcp.World", "UdonSharp.Runtime", "UdonSharp.Editor", "VRC.SDK3", "VRC.Udon", "VRC.Udon.Editor", "VRC.ClientSim"],
   "includePlatforms": ["Editor"],
-  "defineConstraints": ["UNITY_2022_3", "VCC_MCP_WORLD"],
+  "defineConstraints": ["UNITY_2022_3", "VCC_MCP_WORLD", "!VCC_MCP_AVATAR"],
   "versionDefines": [
-    { "name": "com.vrchat.worlds", "expression": "3.10.0", "define": "VCC_MCP_WORLD" }
+    { "name": "com.vrchat.worlds", "expression": "3.10.0", "define": "VCC_MCP_WORLD" },
+    { "name": "com.vrchat.avatars", "expression": "", "define": "VCC_MCP_AVATAR" }
   ]
 }

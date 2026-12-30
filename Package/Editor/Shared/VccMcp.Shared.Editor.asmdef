@@ -1,8 +1,9 @@
 {
   "name": "VccMcp.Shared.Editor",
   "includePlatforms": ["Editor"],
-  "defineConstraints": ["UNITY_2022_3", "VCC_MCP_WORLD"],
+  "defineConstraints": ["UNITY_2022_3", "VCC_MCP_WORLD || VCC_MCP_AVATAR"],
   "versionDefines": [
-    { "name": "com.vrchat.worlds", "expression": "3.10.0", "define": "VCC_MCP_WORLD" }
+    { "name": "com.vrchat.worlds", "expression": "3.10.0", "define": "VCC_MCP_WORLD" },
+    { "name": "com.vrchat.avatars", "expression": "3.10.4", "define": "VCC_MCP_AVATAR" }
   ]
 }

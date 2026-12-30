@@ -43,7 +43,8 @@ async def main():
             guide = await session.read_resource("vcc-mcp://world/guide")
             assert guide.contents[0].text == init.instructions
             assert all(s in init.instructions for s in ("com.vrchat.worlds", "world_*", "world_status", "stop before editing"))
-            wrong = await session.call_tool("unknown_tool", {})
+            assert "2davatar_" not in init.instructions
+            wrong = await session.call_tool("2davatar_status", {})
             assert wrong.is_error and "world_status" in wrong.content[0].text
 
             async def call(tool, error=False, **kwargs):

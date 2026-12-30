@@ -125,6 +125,26 @@
             "com.unity.nuget.newtonsoft-json": "3.2.1"
           },
           "zipSHA256": "EE3B8D755F428558660166D0CEAF6C3D34D882049EFD6D2224DFFD1EF2B16869"
+        },
+        "1.0.0": {
+          "name": "io.github.mcase28.vcc-mcp",
+          "displayName": "VCC-MCP",
+          "version": "1.0.0",
+          "unity": "2022.3",
+          "description": "VRChat Worlds 및 Avatars 프로젝트용 Unity MCP 서버입니다. 월드 편집과 UdonSharp, ClientSim 또는 PNG 기반 양면 등신대 아바타 제작을 지원합니다.",
+          "author": {
+            "name": "MCASE28",
+            "url": "https://github.com/MCASE28"
+          },
+          "documentationUrl": "https://github.com/MCASE28/VCC-MCP#readme",
+          "url": "https://github.com/MCASE28/VCC-MCP/releases/download/v1.0.0/io.github.mcase28.vcc-mcp-1.0.0.zip",
+          "vpmDependencies": {
+            "com.vrchat.base": ">=3.10.0"
+          },
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1"
+          },
+          "zipSHA256": "3892D20FF6DDE12893F614CAD82D50ECD99B5F93D8977A1205D3870C5FB6758C"
         }
       }
     }
