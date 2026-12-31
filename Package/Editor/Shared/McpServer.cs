@@ -39,6 +39,8 @@ namespace VccMcp.Editor
         }
 
         internal static IEnumerable<Client> Sessions => Clients.Values.Where(c => c.Seen > DateTime.UtcNow.AddMinutes(-30));
+        // Calls run synchronously on the editor thread. Expose identity, never the HTTP session key.
+        internal static Client CallingClient { get; private set; }
         internal static string Error { get; private set; }
         internal static bool Running => listener?.IsListening == true;
         internal static int Port
@@ -293,8 +295,10 @@ namespace VccMcp.Editor
                     var arguments = args["arguments"] as JObject ?? new JObject();
                     void CallTool()
                     {
+                        var previous = CallingClient;
                         try
                         {
+                            CallingClient = client;
                             var output = Tools.Call(tool, arguments);
                             if (output is ViewCapture image) Result(new { content = image.Content });
                             else Result(new { content = new[] { new { type = "text", text = JsonConvert.SerializeObject(output) } } });
@@ -303,6 +307,7 @@ namespace VccMcp.Editor
                         {
                             Result(new { isError = true, content = new[] { new { type = "text", text = EditorLogs.Redact(e.Message) } } });
                         }
+                        finally { CallingClient = previous; }
                     }
                     if (tool == Tools.StatusTool && Tools.BusyJob != null && arguments["waitFor"]?.Type == JTokenType.String &&
                         (string)arguments["waitFor"] == Tools.BusyJob) WaitForJob(CallTool);

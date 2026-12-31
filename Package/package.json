@@ -1,12 +1,12 @@
 {
   "name": "io.github.mcase28.vcc-mcp",
   "displayName": "VCC-MCP",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "unity": "2022.3",
-  "description": "VRChat Worlds 및 Avatars 프로젝트용 Unity MCP 서버입니다. 월드 편집, UdonSharp, ClientSim과 관절형 PNG 양면 등신대 제작을 지원합니다. Modular Avatar로 3D 아바타에 맞는 의상을 입혀 미리 보고 별도 프리팹으로 저장할 수 있습니다. 선택 모듈로 VSeeFace·Warudo용 VRM 0.x를 내보냅니다.",
+  "description": "VRChat Worlds 및 Avatars 프로젝트용 Unity MCP 서버입니다. 월드 편집, UdonSharp, ClientSim과 관절형 PNG 양면 등신대 제작을 지원합니다. Modular Avatar로 헤어, 의상, 장신구를 슬롯별로 조합하고 중복 부위를 확인한 뒤 새 아바타 프리팹으로 저장할 수 있습니다. 선택 모듈로 VSeeFace·Warudo용 VRM 0.x를 내보냅니다.",
   "author": { "name": "MCASE28", "url": "https://github.com/MCASE28" },
   "documentationUrl": "https://github.com/MCASE28/VCC-MCP#readme",
-  "url": "https://github.com/MCASE28/VCC-MCP/releases/download/v1.5.1/io.github.mcase28.vcc-mcp-1.5.1.zip",
+  "url": "https://github.com/MCASE28/VCC-MCP/releases/download/v1.6.0/io.github.mcase28.vcc-mcp-1.6.0.zip",
   "vpmDependencies": { "com.vrchat.base": ">=3.10.0" },
   "dependencies": { "com.unity.nuget.newtonsoft-json": "3.2.1" }
 }

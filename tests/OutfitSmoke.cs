@@ -106,15 +106,16 @@ public static class OutfitSmoke
         var type = Type.GetType("VccMcp.Editor.OutfitPanel, VccMcp.Avatar.Editor", true);
         var window = type.Assembly.GetType("VccMcp.Editor.OutfitPreviewWindow", true);
         var panel = Activator.CreateInstance(type, true);
-        type.GetField("avatar", flags).SetValue(panel, original);
         UnityEngine.SceneManagement.Scene previous = default;
         foreach (string path in Cases)
         {
-            type.GetField("clothing", flags).SetValue(panel, Load(path));
-            type.GetMethod("Run", flags).Invoke(panel, new object[] { false });
-            Require(type.GetField("error", flags).GetValue(panel) == null, "Panel inspection " + path);
+            int revision = (int)StandeeSmoke.Call("3davatar_status", new {})["outfit"]["wear"]["panelRevision"];
+            var report = StandeeSmoke.Call("3davatar_wear_plan", new { panelRevision = revision,
+                instanceId = original.GetInstanceID(), slots = new[] { new { slot = 1, prefab = path } } });
+            Require((bool)report["canApply"], "Panel inspection " + path + " " + report["conflicts"]);
             type.GetMethod("Preview", flags).Invoke(panel, null);
-            Require(type.GetField("error", flags).GetValue(panel) == null && !previous.IsValid(), "Panel preview " + path);
+            Require(type.GetField("error", flags).GetValue(panel) == null && !previous.IsValid(),
+                "Panel preview " + path + " " + type.GetField("error", flags).GetValue(panel));
             var instance = Resources.FindObjectsOfTypeAll(window).Single();
             previous = (UnityEngine.SceneManagement.Scene)window.GetField("scene", flags).GetValue(instance);
             Require(previous.IsValid() && EditorSceneManager.IsPreviewScene(previous) && previous.rootCount > 2, "Empty preview");

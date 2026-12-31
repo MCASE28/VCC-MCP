@@ -11,7 +11,7 @@
 1. Windows Unity 2022.3.22f1과 VRChat Avatars SDK 3.10.4 이상의 빈 테스트 프로젝트를 준비합니다. 실제 작업 중인 프로젝트에서 테스트를 실행하지 마세요.
 2. 기본 ZIP을 `Packages/io.github.mcase28.vcc-mcp/`에 풉니다. `tests/StandeeSmoke.cs`와 `tests/RigSmoke.cs`를 함께 `Assets/Editor/`로 복사합니다. 패키지의 `Samples~/Navi/sheet.png`를 `Assets/Inputs/Navi.png`로 복사합니다. 이 시트는 회귀 테스트용입니다. 제어판은 샘플을 가져오지 않습니다.
 3. Unity 실행 인자로 `-batchmode -quit -projectPath <프로젝트> -executeMethod StandeeSmoke.Run -logFile <로그>`를 전달합니다. Unity 렌더에는 그래픽 장치가 필요합니다.
-4. 로그에서 `[RigSmoke] PASS`, `[StandeeSmoke] PASS`와 종료 코드 0을 확인합니다. 아바타 제어판의 두 줄 메뉴, 서버의 실제 HTTP 초기화와 가이드, 명시적인 `prefabQuery` 검색과 선택 상태 유지, 2D 도구 4개와 3D 도구 7개 노출, 잘못된 입력 및 월드 도구 거부, 원화 두 입력 방식, 고정형 생성과 내보내기, 관절형의 3D 변환 거부를 검사합니다.
+4. 로그에서 `[RigSmoke] PASS`, `[StandeeSmoke] PASS`와 종료 코드 0을 확인합니다. 아바타 제어판의 두 줄 메뉴, 서버의 실제 HTTP 초기화와 가이드, 명시적인 `prefabQuery` 검색과 선택 상태 유지, 2D 도구 4개와 3D 도구 12개 노출, 잘못된 입력 및 월드 도구 거부, 원화 두 입력 방식, 고정형 생성과 내보내기, 관절형의 3D 변환 거부를 검사합니다.
 5. `RigSmoke`는 SDK의 `AnalyzeIK`와 `proxy_idle`, `proxy_tpose`, `proxy_walk_forward`, `proxy_run_forward`, `proxy_stand_point`, `proxy_sit`을 사용합니다. 단일 프레임인 SDK 자세와 별개로, 미리보기의 T 포즈·좌우 어깨 단독 회전·걷기·뛰기·양손 각각 집기·앉기와 복귀를 33개 시점씩 검사합니다. `BakeMesh`로 변형된 접합점 사이가 0.1 mm 이상 벌어지거나 보폭, 손과 큐브 접촉, 무릎 굽힘, 시작 자세 복귀 조건이 깨지면 실패합니다. 원화의 투명 영역은 [관절이 벌어질 때의 작업 기준](../README.md#관절이-벌어질-때의-작업-기준)에 따라 앞뒤와 옆에서 별도로 확인합니다. SDK에서 내부 함수나 샘플 위치가 바뀌면 테스트 경로를 확인하세요.
 6. 프로젝트 루트의 `hands.png`는 왼쪽부터 35°·45°·55°이며 위는 정면, 아래는 측면입니다. `rig-preview.png`에서는 앞·사선·옆·뒤와 손 확대, 대기·팔 뻗기·착석을 확인합니다. `hands-default.png`는 기본값에서 양손과 측면 손등을 확대해 보여줍니다. `preview.png`와 `Navi.unitypackage`는 고정형 결과입니다.
 7. 에디터 종료 후 같은 테스트 프로젝트에서 `-executeMethod RigSmoke.Reload`를 실행합니다. `rig-test.json`에 기록된 프리팹을 새 세션에서 불러와 자세와 애니메이션을 다시 검사하고 `[RigSmoke] Reopened prefab PASS`를 확인합니다.
@@ -27,6 +27,14 @@ Modular Avatar 없이도 기본 아바타 테스트가 통과하고 `3davatar_st
 3. 새 세션에서 `-executeMethod OutfitSmoke.Reload`로 `outfit-test.json`의 세 프리팹을 다시 검사할 수 있습니다. `outfit-0.png`부터 `outfit-2.png`는 에디터에서 물리 재생 없이 검사한 메시입니다.
 4. 같은 프로젝트에서 `-batchmode -projectPath <프로젝트> -executeMethod OutfitPlaySmoke.Start -logFile <로그>`로 실행합니다. Play Mode에서 직접 종료하므로 `-quit`과 `-nographics`는 빼세요. `Assets/Shinano-Outfits.unity` 또는 뒤에 번호가 붙은 테스트 씬을 생성합니다. SDK 대기 → 보행 자세 → 착석 → 대기 순으로 전환하며 손과 골반 위치, 치마 본 이동과 앞쪽 본 교차를 검사합니다. `[OutfitPlay] PASS`, 종료 코드 0과 프로젝트 루트의 `play-0.png`부터 `play-3.png`까지 앞·사선·착석·뒤 렌더를 확인합니다.
 5. 실제 VRChat에서 손 위치, 의자 높이, 격한 움직임과 기존 의상 토글을 별도로 확인합니다. 긴 치마는 손이 안으로 들어갈 수 있습니다. 제작자 기본 물리와 비교할 때는 착석 보정을 끄세요.
+
+#### 여러 착용 프리팹과 에이전트
+
+1. 위 비공개 프로젝트에 Watagashi hair의 A(MA)와 B(일반), 横須賀スカジャン의 Shinano Type2를 추가하고 `tests/WearSmoke.cs`와 `tests/WearPanelSmoke.cs`를 `Assets/Editor/`에 복사합니다. 전체 입력 경로는 `WearSmoke.cs` 상단에 있습니다. 슬롯 검증 환경은 Unity 2022.3.22f1, Avatars SDK 3.10.7, MA 1.20.2, NDMF 1.15.4, lilToon 2.4.1입니다.
+2. 그래픽 장치를 사용해 `-batchmode -quit -projectPath <프로젝트> -executeMethod WearSmoke.Run -logFile <로그>`를 실행합니다. HTTP로 8개 슬롯의 우선순위와 복원, 분리형·일체형 헤어, 기존 숨김 키, 좌우와 손가락, 장신구 단독 착용, 잘못된 입력, 패널 동기화, 오래된 계획과 중복 저장 거부, 원본 보존을 확인합니다. `[WearSmoke] PASS`와 종료 코드 0을 확인합니다.
+3. 프로젝트 루트의 `wear-original.png`와 `wear-front.png`를 비교하고 `wear-side.png`, `wear-back.png`로 신발과 머리 위치를 확인합니다. 새 에디터 세션에서 `-executeMethod WearSmoke.Reload`를 실행해 `wear-test.json`의 사본과 검증 정보를 읽고 NDMF 처리 후 머리와 발 본 연결을 검사합니다.
+4. 같은 프로젝트에서 `OutfitSmoke.Run`과 `WearSmoke.Run`의 두 결과가 준비되면 `-batchmode -projectPath <프로젝트> -executeMethod OutfitPlaySmoke.StartWear -logFile <로그>`를 실행합니다. `-quit`과 `-nographics`는 빼세요. 4번째 아바타가 헤어와 의상 세트를 함께 착용합니다. 각 자세에서 머리와 신발 연결, 귀걸이 제외, 힐 자세 해제가 유지되는지 확인합니다.
+5. `-batchmode -quit -executeMethod WearPanelSmoke.Run`으로 폭 385px의 검사 창에서 실제 제어판 그리기, 슬롯 교환 시 선택 유지, 변경 전 계획 차단과 일체형 경고를 확인합니다. 제어판에서 헤어, 앞머리, 바보털을 각각 넣어 부분 교체와 중복 허용을 비교합니다. 고정된 두 파츠가 겹치거나 일체형의 부위를 따로 숨길 수 없으면 사본 만들기가 잠겨야 합니다. 실제 VRChat의 FX 메뉴와 움직임은 따로 검사합니다.
 
 #### VSeeFace와 Warudo 모듈 검증
 

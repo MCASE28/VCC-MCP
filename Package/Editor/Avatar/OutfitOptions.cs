@@ -12,7 +12,11 @@ namespace VccMcp.Editor
     // Rig-specific suggestions live here. A different body can still use explicit renderer paths.
     internal static class OutfitOptions
     {
-        static SkinnedMeshRenderer Body(GameObject root) => root.transform.Find("Body_base")?.GetComponent<SkinnedMeshRenderer>();
+        internal static SkinnedMeshRenderer Body(GameObject root) => root.transform.Find("Body_base")?.GetComponent<SkinnedMeshRenderer>();
+
+        // The existing single-renderer preset covers both garments despite its label.
+        internal static bool IntegratedSet(GameObject clothing, Mesh mesh) =>
+            clothing.name.StartsWith("sinanotora22", StringComparison.OrdinalIgnoreCase) && mesh.name == "ue";
 
         static IEnumerable<string> Keys(SkinnedMeshRenderer body)
         {
@@ -30,7 +34,7 @@ namespace VccMcp.Editor
             return Keys(body).Where(k => Mathf.Approximately(body.GetBlendShapeWeight(body.sharedMesh.GetBlendShapeIndex(k)), 100)).ToArray();
         }
 
-        static void SetShape(SkinnedMeshRenderer r, string key, float weight)
+        internal static void SetShape(SkinnedMeshRenderer r, string key, float weight)
         {
             int index = r.sharedMesh.GetBlendShapeIndex(key);
             if (index < 0) return;
@@ -90,16 +94,23 @@ namespace VccMcp.Editor
 
         internal static JObject Apply(GameObject copy, GameObject clothing, string[] hide, string[] shrink)
         {
+            var plan = Inspect(copy, clothing);
+            ApplySelection(copy, plan, hide, shrink);
+            return plan;
+        }
+
+        internal static JObject Inspect(GameObject copy, GameObject clothing, bool includeRigid = false)
+        {
             var body = Body(copy);
             var face = copy.GetComponent<VRCAvatarDescriptor>().VisemeSkinnedMesh;
-            var options = new Dictionary<string, SkinnedMeshRenderer>();
-            foreach (var r in copy.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            var options = new HashSet<string>();
+            foreach (var r in copy.GetComponentsInChildren<Renderer>(true))
             {
-                if (r == body || r == face || !r.sharedMesh || !r.enabled || !r.gameObject.activeInHierarchy || r.transform == copy.transform) continue;
+                if (r == body || r == face || !r.enabled || !r.gameObject.activeInHierarchy || r.transform == copy.transform) continue;
+                if (includeRigid ? !WearParts.IsGeometry(r) : r is not SkinnedMeshRenderer skin || !skin.sharedMesh) continue;
                 string path = AnimationUtility.CalculateTransformPath(r.transform, copy.transform);
-                if (copy.transform.Find(path) != r.transform || options.ContainsKey(path))
+                if (copy.transform.Find(path) != r.transform || !options.Add(path))
                     throw new ArgumentException("메시 경로를 구별할 수 없습니다. 중복 이름과 / 문자를 확인하세요. " + path);
-                options.Add(path, r);
             }
             var keys = Keys(body).ToArray();
             bool matchingBody = keys.Contains("Shrink_Shoulder") && keys.Contains("Shrink_Spine_1") &&
@@ -108,8 +119,7 @@ namespace VccMcp.Editor
             var adjustments = new List<string>();
             var warnings = new List<string>();
             var garment = clothing.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => r.sharedMesh).ToArray();
-            bool dd = clothing.name.StartsWith("sinanotora22", StringComparison.OrdinalIgnoreCase) &&
-                garment.Any(r => r.sharedMesh.name == "ue");
+            bool dd = garment.Any(r => IntegratedSet(clothing, r.sharedMesh));
             bool dress = clothing.name.StartsWith("ClassicalDress", StringComparison.Ordinal) &&
                 clothing.transform.Find("Dress") && clothing.transform.Find("Ribbon");
             bool melty = clothing.name.StartsWith("Melty Phantasma", StringComparison.Ordinal) &&
@@ -117,12 +127,12 @@ namespace VccMcp.Editor
             bool presetMatched = matchingBody && (dd || dress || melty);
             if (presetMatched)
             {
-                defaults.AddRange(new[] { "Cloth_dress", "Cloth_skirt", "Cloth_sweater" }.Where(options.ContainsKey));
-                if (clothing.transform.Find("Boots") && options.ContainsKey("Cloth_boots")) defaults.Add("Cloth_boots");
-                if (clothing.transform.Find("Socks") && options.ContainsKey("Cloth_tights")) defaults.Add("Cloth_tights");
+                defaults.AddRange(new[] { "Cloth_dress", "Cloth_skirt", "Cloth_sweater" }.Where(options.Contains));
+                if (clothing.transform.Find("Boots") && options.Contains("Cloth_boots")) defaults.Add("Cloth_boots");
+                if (clothing.transform.Find("Socks") && options.Contains("Cloth_tights")) defaults.Add("Cloth_tights");
                 if (dress)
                 {
-                    if (options.ContainsKey("Other_tail")) defaults.Add("Other_tail");
+                    if (options.Contains("Other_tail")) defaults.Add("Other_tail");
                     adjustments.AddRange(new[] { "Shrink_Shoulder", "Shrink_Upper_arm", "Shrink_Elbow", "Shrink_Low_arm", "Shrink_Chest1" });
                     warnings.Add("긴 치마는 PhysBone이 작동하는 Play Mode에서 보행과 착석을 확인하세요.");
                 }
@@ -138,27 +148,39 @@ namespace VccMcp.Editor
                 }
             }
             else warnings.Add("기본 의상은 유지됩니다. 겹치는 메시를 직접 선택하세요.");
-            hide ??= defaults.ToArray();
-            shrink ??= adjustments.ToArray();
+            return JObject.FromObject(new { profile = "Humanoid", presetMatched,
+                renderers = options.OrderBy(p => p, StringComparer.Ordinal), hidden = defaults, shrinkKeys = keys,
+                shrink = adjustments, releaseCorset = presetMatched && !dd && defaults.Contains("Cloth_dress"), warnings });
+        }
+
+        internal static void ApplySelection(GameObject copy, JObject plan, string[] hide, string[] shrink)
+        {
+            hide ??= plan["hidden"].Values<string>().ToArray();
+            shrink ??= plan["shrink"].Values<string>().ToArray();
+            var options = plan["renderers"].Values<string>().ToHashSet();
             foreach (var path in hide)
             {
-                if (!options.TryGetValue(path, out var r)) throw new ArgumentException("숨길 수 없는 메시입니다. " + path);
+                if (!options.Contains(path)) throw new ArgumentException("숨길 수 없는 메시입니다. " + path);
+                var r = copy.transform.Find(path).GetComponent<Renderer>();
                 r.enabled = false;
                 PrefabUtility.RecordPrefabInstancePropertyModifications(r);
             }
-            bool releaseCorset = presetMatched && !dd && hide.Contains("Cloth_dress");
+            var body = Body(copy);
+            bool releaseCorset = (bool)plan["releaseCorset"] && hide.Contains("Cloth_dress");
             if (releaseCorset)
             {
                 SetShape(body, "Corset", 0);
-                if (options.TryGetValue("Cloth_tights", out var tights)) SetShape(tights, "Corset", 0);
+                if (options.Contains("Cloth_tights") && copy.transform.Find("Cloth_tights").TryGetComponent<SkinnedMeshRenderer>(out var tights))
+                    SetShape(tights, "Corset", 0);
             }
             foreach (var key in shrink)
             {
-                if (!keys.Contains(key)) throw new ArgumentException("사용할 수 없는 보정 키입니다. " + key);
+                if (!plan["shrinkKeys"].Values<string>().Contains(key)) throw new ArgumentException("사용할 수 없는 보정 키입니다. " + key);
                 SetShape(body, key, 100);
             }
-            return JObject.FromObject(new { profile = "Humanoid", presetMatched,
-                renderers = options.Keys, hidden = hide, shrinkKeys = keys, shrink, releaseCorset, warnings });
+            plan["hidden"] = new JArray(hide);
+            plan["shrink"] = new JArray(shrink);
+            plan["releaseCorset"] = releaseCorset;
         }
     }
 }

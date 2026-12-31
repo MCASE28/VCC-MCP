@@ -18,10 +18,11 @@ namespace VccMcp.Editor
         internal override string ProjectType => "avatar";
         internal override string SdkPackage => "com.vrchat.avatars";
         internal override string ToolPrefix => StandeeTools.Prefix;
-        protected override string Workflow => StandeeTools.Guide + " " + OutfitTools.Guide + " " + VSeeFaceTools.Guide;
-        internal override object Catalog => StandeeTools.Catalog.Concat(OutfitTools.Catalog).Concat(VSeeFaceTools.Catalog).ToArray();
+        protected override string Workflow => StandeeTools.Guide + " " + WearTools.Guide + " " + OutfitTools.Guide + " " + VSeeFaceTools.Guide;
+        internal override object Catalog => StandeeTools.Catalog.Concat(WearTools.Catalog).Concat(OutfitTools.Catalog).Concat(VSeeFaceTools.Catalog).ToArray();
         internal override object Call(string name, JObject args)
         {
+            if (name?.StartsWith(WearTools.Prefix, System.StringComparison.Ordinal) == true) return WearTools.Call(name, args);
             if (name?.StartsWith(OutfitTools.Prefix, System.StringComparison.Ordinal) == true) return OutfitTools.Call(name, args);
             if (name?.StartsWith(VSeeFaceTools.Prefix, System.StringComparison.Ordinal) == true) return VSeeFaceTools.Call(name, args);
             return StandeeTools.Call(name, args);

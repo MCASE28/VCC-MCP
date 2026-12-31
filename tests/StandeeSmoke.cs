@@ -25,7 +25,7 @@ public static class StandeeSmoke
         if (!ok) throw new Exception(reason);
     }
 
-    static JObject Request(string method, object parameters = null)
+    internal static JObject Request(string method, object parameters = null)
     {
         var json = JObject.FromObject(new { jsonrpc = "2.0", method, @params = parameters ?? new {} });
         if (!method.StartsWith("notifications/")) json["id"] = ++id;
@@ -62,6 +62,20 @@ public static class StandeeSmoke
         return expectError ? null : JObject.Parse(text);
     }
 
+    internal static void OtherClient(Action action)
+    {
+        string original = session;
+        try
+        {
+            session = null;
+            Request("initialize", new { protocolVersion = "2025-06-18", clientInfo = new { name = "second-test", version = "1" }, capabilities = new {} });
+            Request("notifications/initialized");
+            Require(session != null && original != session, "Expected independent session");
+            action();
+        }
+        finally { session = original; }
+    }
+
     public static void Run() => RunChecks(null);
 
     internal static void RunChecks(Action conversionTest, bool onlyExtension = false)
@@ -93,7 +107,10 @@ public static class StandeeSmoke
                 "Missing standee joint inspection instructions");
             var expected = new[] { "2davatar_status", "2davatar_inspect", "2davatar_build", "2davatar_validate",
                 "3davatar_status", "3davatar_inspect", "3davatar_export", "3davatar_validate",
-                "3davatar_outfit_inspect", "3davatar_outfit_apply", "3davatar_outfit_validate" };
+                "3davatar_outfit_inspect", "3davatar_outfit_apply", "3davatar_outfit_validate",
+                "3davatar_wear_analyze", "3davatar_wear_plan", "3davatar_wear_preview", "3davatar_wear_apply", "3davatar_wear_validate" };
+            Require(guide.Contains("Never cut meshes") && guide.Contains("license") && guide.Contains("panelRevision")
+                && guide.Contains("allowOverlap") && guide.Contains("stop before saving"), "Missing wear instructions");
             var tools = Request("tools/list")["result"]["tools"];
             Require(guide.Contains("prefabQuery") && tools.Single(t => (string)t["name"] == "3davatar_status")
                 ["inputSchema"]["properties"]["prefabQuery"] != null, "Missing optional prefab search");
@@ -117,6 +134,10 @@ public static class StandeeSmoke
             Require((string)conversion["target"]["statusTool"] == "3davatar_status" && conversion["converterInstalled"] != null, "Missing converter diagnostics");
             Call("3davatar_validate", new { vrm = "Assets/VSeeFace/../missing.vrm" }, true);
             Require(conversion["outfit"]?["available"] != null, "Missing outfit diagnostics");
+            var wear = conversion["outfit"]["wear"];
+            Require((bool)wear["available"] == (bool)conversion["outfit"]["available"] && (int)wear["maxSlots"] == 32 &&
+                !(bool)wear["meshEditing"], "Missing wear diagnostics");
+            if (!(bool)wear["available"]) Call("3davatar_wear_plan", new {}, true);
             Require(conversion["prefabs"] == null && conversion["outfit"]["shinano"] == null &&
                 conversion["outfit"]["examples"] == null, "Status should not search for test assets");
             foreach (var query in new object[] { 1, "  ", new string('x', 129) })

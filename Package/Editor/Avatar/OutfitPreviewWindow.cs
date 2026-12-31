@@ -33,6 +33,39 @@ namespace VccMcp.Editor
             catch { window.Clear(); throw; }
         }
 
+        // Only called for an explicit preview request. No scene screenshot, disk file or model data.
+        internal static ViewCapture Capture(GameObject model, string angle)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                throw new InvalidOperationException("착장 미리보기에는 그래픽 장치가 필요합니다.");
+            var window = CreateInstance<OutfitPreviewWindow>();
+            var previous = RenderTexture.active;
+            RenderTexture target = null;
+            Texture2D pixels = null;
+            try
+            {
+                window.Load(model);
+                window.yaw = angle switch
+                {
+                    "front" => 0, "side" => 90, "back" => 180,
+                    _ => throw new ArgumentException("view는 front, side, back 중 하나를 선택하세요.")
+                };
+                target = RenderTexture.GetTemporary(720, 880, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB, 4);
+                window.Render(target);
+                RenderTexture.active = target;
+                pixels = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+                pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
+                return new ViewCapture(angle, "wear-preview", pixels);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                if (pixels) DestroyImmediate(pixels);
+                if (target) RenderTexture.ReleaseTemporary(target);
+                DestroyImmediate(window);
+            }
+        }
+
         GameObject Temporary(string name, params Type[] types)
         {
             var go = EditorUtility.CreateGameObjectWithHideFlags(name, HideFlags.HideAndDontSave, types);

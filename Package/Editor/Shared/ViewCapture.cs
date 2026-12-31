@@ -13,7 +13,7 @@ namespace VccMcp.Editor
     {
         internal readonly object[] Content;
 
-        ViewCapture(string view, string source, Texture2D pixels)
+        internal ViewCapture(string view, string source, Texture2D pixels)
         {
             Content = new object[] {
                 new { type = "text", text = JsonConvert.SerializeObject(new { view, source,

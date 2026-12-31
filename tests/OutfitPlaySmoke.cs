@@ -15,7 +15,7 @@ public static class OutfitPlaySmoke
 {
     const string Key = "VccTest.OutfitPlay";
     const string Proxy = "Packages/com.vrchat.avatars/Samples/AV3 Demo Assets/Animation/ProxyAnim/proxy_";
-    static readonly string[] Looks = { "01 Classical Dress", "02 Day dreaming", "03 Melty Phantasma" };
+    static readonly string[] Looks = { "01 Classical Dress", "02 Day dreaming", "03 Melty Phantasma", "04 Multi" };
     static readonly string[] Poses = { "idle", "walk_forward", "sit", "idle" };
     static readonly float[] Angles = { 0, 50, -35, 165 };
     static double start;
@@ -28,11 +28,15 @@ public static class OutfitPlaySmoke
     static Quaternion from;
     static float turn;
 
-    public static void Start()
+    public static void Start() => Run(false);
+    public static void StartWear() => Run(true);
+
+    static void Run(bool includeWear)
     {
         if (!Application.isBatchMode) throw new InvalidOperationException("Use a disposable test project.");
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var paths = JObject.Parse(File.ReadAllText("outfit-test.json"));
+        if (includeWear) paths["wear"] = JObject.Parse(File.ReadAllText("wear-test.json"))["prefab"];
         int i = 0;
         foreach (var path in paths.Properties())
         {
@@ -82,7 +86,8 @@ public static class OutfitPlaySmoke
                 camera = GameObject.Find("Front").GetComponent<Camera>();
                 camera.enabled = false;
                 camera.orthographicSize = .78f;
-                avatars = Looks.Select(name => GameObject.Find(name).transform).ToArray();
+                int count = GameObject.Find(Looks[3]) ? 4 : 3;
+                avatars = Looks.Take(count).Select(name => GameObject.Find(name).transform).ToArray();
                 graph = PlayableGraph.Create("OutfitPlay");
                 graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
                 mixers = avatars.Select(t => {
@@ -118,6 +123,21 @@ public static class OutfitPlaySmoke
                 if (step == 2 ? y > .62f : y < .65f) throw new Exception($"Unexpected pose {step} {t.name} {y}");
                 if (animator.GetBoneTransform(HumanBodyBones.LeftHand).position.y - t.position.y > 1f)
                     throw new Exception("Arm stuck in T pose " + t.name);
+            }
+            if (avatars.Length == 4)
+            {
+                var multi = avatars[3];
+                var animator = multi.GetComponent<Animator>();
+                var meshes = multi.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                var shoe = meshes.First(s => s.name == "Sneakers");
+                var hair = meshes.First(s => s.name == "hair");
+                var body = meshes.First(s => s.name == "Body_base");
+                if (!shoe.enabled || !shoe.bones.Contains(animator.GetBoneTransform(HumanBodyBones.LeftFoot)) ||
+                    !hair.enabled || !hair.bones.Any(b => b && b.IsChildOf(animator.GetBoneTransform(HumanBodyBones.Head))) ||
+                    meshes.Any(s => s.name == "Earrings" && s.enabled && s.gameObject.activeInHierarchy) ||
+                    body.GetBlendShapeWeight(body.sharedMesh.GetBlendShapeIndex("Toe_heels")) != 0)
+                    throw new Exception("Multi-slot attachment, hidden parts or foot pose changed");
+                Debug.Log("[OutfitPlay] Multi PASS " + Poses[step]);
             }
             if (step == 2)
             {
@@ -159,13 +179,13 @@ public static class OutfitPlaySmoke
     static void Capture()
     {
         const int w = 520, h = 720;
-        var sheet = new Texture2D(w * 3, h, TextureFormat.RGB24, false);
+        var sheet = new Texture2D(w * avatars.Length, h, TextureFormat.RGB24, false);
         var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB, 4);
         var prev = RenderTexture.active;
         try
         {
             camera.targetTexture = rt;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < avatars.Length; i++)
             {
                 var center = avatars[i].position + Vector3.up * .69f;
                 if (step == 2) center = avatars[i].GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Hips).position + new Vector3(0,.12f,.15f);
