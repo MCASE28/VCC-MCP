@@ -20,6 +20,7 @@ namespace VccMcp.Editor
         readonly Mesh frame;
         internal StandeeMotion Motion { get; }
         internal int ShoulderSide { get; set; }
+        internal bool FocusFeet { get; set; }
 
         public StandeePreview(GameObject asset)
         {
@@ -93,6 +94,15 @@ namespace VccMcp.Editor
             Vector3 center = Vector3.up * (height * Mathf.Lerp(.49f, focus, Mathf.Clamp01(zoom - 1)));
             if (pose == Pose.Pickup) center += height * new Vector3(left ? -.04f : .04f, 0, .10f);
             if (pose == Pose.Sit) center += height * .046f * Vector3.forward;
+            if (FocusFeet)
+            {
+                // Keep the feet in view when sitting, or crossing the legs at speed.
+                bool moving = pose == Pose.Walk || pose == Pose.Run;
+                center = Motion.FeetCenter;
+                float halfWidth = Mathf.Max(height * (moving ? .275f : .17f),
+                    height * (moving ? .22f : .11f) + Motion.FootDepth * .5f);
+                camera.orthographicSize = Mathf.Max(height * (moving ? .23f : .15f), halfWidth / aspect) / zoom;
+            }
             camera.transform.position = center + Quaternion.Euler(-pitch, yaw, 0) * Vector3.forward * (3 * height);
             camera.transform.LookAt(center);
             var previous = RenderTexture.active;
@@ -113,7 +123,7 @@ namespace VccMcp.Editor
         [SerializeField] GameObject asset;
         [SerializeField] Pose pose;
         [SerializeField] int shoulder;
-        [SerializeField] bool left;
+        [SerializeField] bool left, focusFeet;
         [SerializeField] float phase = .5f, yaw, pitch, zoom = 1;
         [NonSerialized] StandeePreview preview;
         [NonSerialized] bool playing;
@@ -225,16 +235,25 @@ namespace VccMcp.Editor
                     phase.ToString("P0"), GUILayout.Width(50));
             }
             var rect = GUILayoutUtility.GetRect(1, 1, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                bool feet = GUILayout.Toggle(focusFeet, "발 확대", GUI.skin.button);
+                if (feet != focusFeet) { focusFeet = feet; zoom = 1; }
+                if (GUILayout.Button("정면")) { yaw = 0; pitch = 0; }
+                if (GUILayout.Button("사선")) { yaw = 45; pitch = 8; }
+                if (GUILayout.Button("측면")) { yaw = 90; pitch = 0; }
+            }
             yaw = EditorGUILayout.Slider("좌우 각도", yaw, -180, 180);
             pitch = EditorGUILayout.Slider("상하 각도", pitch, -40, 40);
             zoom = EditorGUILayout.Slider("확대", zoom, 1, 2.6f);
-            EditorGUILayout.HelpBox("어깨와 소매, 골반의 틈을 앞뒤에서 확인하세요. 이 동작은 본 검사용이며 실제 집기와 착석은 VRChat에서 확인합니다.", MessageType.Info);
+            EditorGUILayout.HelpBox("어깨·손목·골반·발목이 벌어지는지 확인하세요. 이 동작은 본 검사용이며 실제 집기와 착석은 VRChat에서 확인합니다.", MessageType.Info);
             if (Event.current.type != EventType.Repaint || rect.width < 2 || rect.height < 2) return;
             var target = RenderTexture.GetTemporary(Mathf.RoundToInt(rect.width), Mathf.RoundToInt(rect.height), 24,
                 RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default, 4);
             try
             {
                 preview ??= new StandeePreview(asset);
+                preview.FocusFeet = focusFeet;
                 preview.ShoulderSide = shoulder == 1 ? -1 : shoulder == 2 ? 1 : 0;
                 preview.Render(target, pose, phase, left, yaw, pitch, zoom);
                 GUI.DrawTexture(rect, target, ScaleMode.StretchToFill, false);

@@ -200,6 +200,20 @@ namespace VccMcp.Editor
             return samples > 0 ? sum / samples : Color.clear;
         }
 
+        // The shoe wall spans much more than a cut edge. Sample the original
+        // panel from this edge inward, staying inside this view of the atlas.
+        internal Color SidePixel(Vector2 span, float y, float inset)
+        {
+            float x = Mathf.Lerp(span.x, span.y, inset);
+            float u = Mathf.Clamp((1 - x * mirror) * .5f * crop.width - .5f, 0, crop.width - 1);
+            float v = Mathf.Clamp(y * crop.height - .5f, 0, crop.height - 1);
+            int i = (int)u, j = (int)v, pos = (crop.y + j) * width + crop.x + i;
+            int right = i + 1 < crop.width ? 1 : 0;
+            int up = j + 1 < crop.height ? width : 0;
+            return Color.Lerp(Color.Lerp(pixels[pos], pixels[pos + right], u - i),
+                Color.Lerp(pixels[pos + up], pixels[pos + up + right], u - i), v - j);
+        }
+
         internal float Gap(int side, float y, float hint, bool sleeve = false)
         {
             int half = (crop.width + 1) / 2;

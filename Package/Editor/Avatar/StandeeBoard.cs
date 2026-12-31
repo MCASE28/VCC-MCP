@@ -15,7 +15,7 @@ namespace VccMcp.Editor
         readonly Rect frontUV, rearUV;
         readonly StandeeRig rig;
         readonly float halfDepth;
-        readonly float handAngle;
+        readonly float handAngle, footAngle, toeLength;
         readonly bool rearHands;
         readonly float inseam;
         const int BodyRows = 800;
@@ -26,17 +26,20 @@ namespace VccMcp.Editor
             internal readonly float[] split = new float[BodyRows + 1];
         }
         Sleeve Arm(StandeeMask mask, int side) => sleeves[mask == front ? 0 : 1, side < 0 ? 0 : 1];
-        // Eight texels per wall. Two walls per strip, seven strips in total.
-        const int Stripe = 8, AtlasWidth = Stripe * 14, AtlasHeight = 1024;
-        readonly Color32[] rim = new Color32[AtlasWidth * AtlasHeight];
-        int nextStripe;
+        // Ten narrow side walls and four leg walls. Only projected shoes
+        // need enough horizontal samples to carry the heel and sole artwork.
+        const int Stripe = 8, ShoeStripe = 108, AtlasHeight = 1024;
+        readonly int atlasWidth;
+        Color32[] rim;
+        int nextStripe, usedRows;
         readonly List<Vector3> vertices = new List<Vector3>();
         readonly List<Vector2> uv = new List<Vector2>();
         readonly List<BoneWeight> weights = new List<BoneWeight>();
         readonly List<int> faces = new List<int>(), edges = new List<int>();
 
         internal StandeeBoard(StandeeLayout layout, StandeeRig skeleton, StandeeMask frontMask,
-            StandeeMask backMask, Rect frontRect, Rect backRect, float depth, bool handBackFromRear, float degrees)
+            StandeeMask backMask, Rect frontRect, Rect backRect, float depth, bool handBackFromRear,
+            float handDegrees, float footDegrees, float toeMeters)
         {
             pins = layout;
             rig = skeleton;
@@ -48,7 +51,11 @@ namespace VccMcp.Editor
             // Swap artwork in place. Turning the plate another 180 degrees would
             // swing an off-centre fingertip to the wrong side of the wrist.
             rearHands = handBackFromRear;
-            handAngle = degrees;
+            handAngle = handDegrees;
+            footAngle = footDegrees;
+            toeLength = toeMeters;
+            atlasWidth = Stripe * 10 + 4 * (toeLength > 0 ? ShoeStripe : Stripe);
+            rim = new Color32[atlasWidth * AtlasHeight];
             // One stable split for both legs. Independent per-row alpha tests
             // otherwise detach and rejoin a hem as the legs pass one another.
             float knee = Mathf.Max(pins.Y(-1, Pin.Knee), pins.Y(1, Pin.Knee));
@@ -152,7 +159,43 @@ namespace VccMcp.Editor
             list.Add(c); list.Add(d); list.Add(a);
         }
 
-        void PaintRim(int column, int row, Vector2 span, float y, bool swap)
+        static float Ease(float start, float end, float t) =>
+            Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, end, t));
+
+        // Normalized height runs from the level sole (0) to the ankle (1).
+        // Move the front and rear separately along the avatar's forward axis.
+        // A displacement along the rotated normal would also splay the toes.
+        Vector2 ShoeProfile(float h)
+        {
+            float toe = .17f * Ease(1, .68f, h) + .41f * Ease(.73f, .34f, h)
+                + .42f * Ease(.435f, .185f, h) - .055f * Ease(.09f, 0, h);
+            float heel = .20f * Ease(1, .68f, h) + .04f * Ease(.56f, .33f, h) - .035f * Ease(.09f, 0, h);
+            return new Vector2(toe, -heel) * toeLength;
+        }
+
+        void PaintShoe(int column, int row, Vector2 a, Vector2 b, float y, float h)
+        {
+            // Wrap a narrow part of the front around the toe. Draw the rest
+            // from the rear quarter, sampling farther in for the sole so a
+            // dark contour or a shoelace cannot stretch over the whole side.
+            float upper = Ease(.17f, .31f, h);
+            float join = .094f + .059f * Ease(.57f, .26f, h);
+            var fore = front.SidePixel(a, y, Mathf.Lerp(.25f, .085f, upper));
+            for (int k = 0; k < ShoeStripe; ++k)
+            {
+                float u = k / (ShoeStripe - 1f);
+                float inset = Mathf.Lerp(.374f, .093f + .274f * Ease(.16f, .97f, u), upper);
+                var aft = rear.SidePixel(b, y, inset);
+                var sample = Color.Lerp(fore, aft, Ease(join - .04f, join + .04f, u));
+                float shade = Mathf.Lerp(.68f, .985f, Ease(0, .029f, Mathf.Min(u, 1-u))) * (1 - .09f * u);
+                int at = row * atlasWidth + column + k;
+                var color = Color.Lerp(rim[at], sample * shade, Mathf.Min(sample.a, Ease(.99f, .8f, h)));
+                color.a = 1;
+                rim[at] = color;
+            }
+        }
+
+        void PaintRim(int column, int row, Vector2 span, float y, bool swap, int width)
         {
             var a = front.EdgeColor(span.x, span.y, y);
             var b = rear.EdgeColor(span.x, span.y, y);
@@ -161,17 +204,19 @@ namespace VccMcp.Editor
             if (b.a == 0) b = a;
             if (a.a == 0 && row > 0)
             {
-                Array.Copy(rim, (row - 1) * AtlasWidth + column, rim, row * AtlasWidth + column, Stripe);
+                Array.Copy(rim, (row - 1) * atlasWidth + column, rim, row * atlasWidth + column, width);
                 return;
             }
-            for (int x = 0; x < Stripe; ++x)
+            for (int x = 0; x < width; ++x)
             {
-                Color tint = Color.Lerp(a, b, x / (Stripe - 1f));
+                float u = x / (width - 1f);
+                Color tint = Color.Lerp(a, b, u);
                 // Dark printed outline with a narrow highlight on the cut edge.
-                float light = x == 0 || x == Stripe - 1 ? .49f : x == 1 ? 1.04f : .84f;
+                int edge = Mathf.RoundToInt(u * (Stripe - 1));
+                float light = edge == 0 || edge == Stripe - 1 ? .49f : edge == 1 ? 1.04f : .84f;
                 tint = tint * light + new Color(.025f, .025f, .032f);
                 tint.a = 1;
-                rim[row * AtlasWidth + column + x] = tint;
+                rim[row * atlasWidth + column + x] = tint;
             }
         }
 
@@ -184,16 +229,29 @@ namespace VccMcp.Editor
             int rows = hand ? Mathf.Clamp(mask.Rows, BodyRows, Mathf.FloorToInt((AtlasHeight - 3) / (top - bottom))) : BodyRows;
             int first = Mathf.FloorToInt(rows * bottom);
             int count = Mathf.CeilToInt(rows * top) - first;
+            usedRows = Mathf.Max(usedRows, count + 1);
             int start = vertices.Count;
             int stripe = nextStripe;
-            nextStripe += 2 * Stripe;
+            bool leg = s != 0 && !arm;
+            int width = leg && toeLength > 0 ? ShoeStripe : Stripe;
+            nextStripe += 2 * width;
             // At a diagonal a full-width rim would read like a second thumb.
             float depth = hand ? Mathf.Min(halfDepth, .00155f * rig.Height) : halfDepth;
-            float pivot = hand ? pins.Radius(s, Pin.Wrist) * s * rig.Width * .5f : 0;
-            Quaternion turn = hand ? Quaternion.AngleAxis(handAngle * s, Vector3.up) : Quaternion.identity;
+            float ankle = leg ? pins.Y(s, Pin.Ankle) : 0;
+            float band = leg ? Mathf.Min(.04f, (pins.Y(s, Pin.Knee) - ankle) * .25f) : 0;
+            float center = hand || leg ? pins.Radius(s, hand ? Pin.Wrist : Pin.Ankle) * s * rig.Width * .5f : 0;
+            var handTurn = hand ? Quaternion.AngleAxis(handAngle * s, Vector3.up) : Quaternion.identity;
             for (int i = 0; i <= count; ++i)
             {
                 float y = i == 0 ? bottom : i == count ? top : (float)(first + i) / rows;
+                // The shoe is part of the same continuous strip as the shin.
+                // Turn every corner around the ankle on Y so the sole stays level.
+                // Ease back to the original artwork above the ankle, below the knee.
+                bool twist = leg && footAngle > 0 && y < ankle + band;
+                float pivot = hand || twist ? center : 0;
+                Quaternion turn = twist
+                    ? Quaternion.AngleAxis(s * Mathf.SmoothStep(footAngle, 0, (y - ankle) / band), Vector3.up)
+                    : handTurn;
                 // The drawings may have different armpits. Stretch their printed
                 // contours onto one plate rather than sampling clear background.
                 var a = Span(mask, s, y, arm, hand);
@@ -214,8 +272,23 @@ namespace VccMcp.Editor
                     // must not break the shoulder when the upper arm rotates.
                     f[inside] = Span(front, 0, y, false, false)[1-inside];
                 }
-                PaintRim(stripe, i, a, y, swap);
-                PaintRim(stripe + Stripe, i, new Vector2(a.y, a.x), y, swap);
+                var reversed = new Vector2(a.y, a.x);
+                PaintRim(stripe, i, a, y, swap, width);
+                PaintRim(stripe + width, i, reversed, y, swap, width);
+                var profile = Vector2.zero;
+                if (leg && toeLength > 0 && y < ankle)
+                {
+                    float h = y / ankle;
+                    profile = ShoeProfile(h);
+                    // Smooth only the sampling coordinates. Keep the original
+                    // contour, face UVs, ankle weights and shared rim vertices.
+                    Vector2 heel = Vector2.zero;
+                    for (int j = -3; j <= 3; ++j)
+                        heel += Span(rear, s, Mathf.Clamp01(y + j / (float)BodyRows), false, false);
+                    heel /= 7;
+                    PaintShoe(stripe, i, a, heel, y, h);
+                    PaintShoe(stripe + width, i, reversed, new Vector2(heel.y, heel.x), y, h);
+                }
                 var w = s == 0 ? rig.Torso(y) : arm ? rig.Arm(s, y, hand, false, top) : rig.Leg(s, y);
                 var inner = arm ? rig.Arm(s, y, hand, true, top) :
                     s != 0 && release < 1 ? rig.Hem(s, y, release) : w;
@@ -223,7 +296,9 @@ namespace VccMcp.Editor
                 void Vertex(float x, float z, float u, Rect rect)
                 {
                     var local = new Vector3(x * rig.Width * .5f - pivot, y * rig.Height, z);
-                    vertices.Add(turn * local + Vector3.right * pivot);
+                    var point = turn * local + Vector3.right * pivot;
+                    point.z += z > 0 ? profile.x : profile.y;
+                    vertices.Add(point);
                     uv.Add(new Vector2(rect.x + rect.width * u, rect.y + rect.height * y));
                     // A skirt or coat can cross the hip split. Share its centre seam
                     // until the source alpha separates the legs, even when they move apart.
@@ -239,8 +314,8 @@ namespace VccMcp.Editor
                 {
                     vertices.Add(vertices[at + j]);
                     weights.Add(weights[at + j]);
-                    int x = stripe + (j % 2) * Stripe + (j >= 2 ? Stripe - 1 : 0);
-                    uv.Add(new Vector2((x + .5f) / AtlasWidth, (i + .5f) / AtlasHeight));
+                    int x = stripe + (j % 2) * width + (j >= 2 ? width - 1 : 0);
+                    uv.Add(new Vector2((x + .5f) / atlasWidth, (i + .5f) / AtlasHeight));
                 }
                 if (i > 0)
                 {
@@ -288,6 +363,17 @@ namespace VccMcp.Editor
                 Strip(s, pins.Y(s, Pin.Wrist), Arm(front, s).top, true);
                 JoinCuff(cuff, cuff - 8);
             }
+            // Most rigs fit the wider side artwork into 512 rows. Preserve
+            // the exact old atlas for flat feet, including its UV coordinates.
+            int height = AtlasHeight;
+            if (toeLength > 0 && usedRows <= AtlasHeight / 2)
+            {
+                height /= 2;
+                Array.Resize(ref rim, atlasWidth * height);
+                for (int i = 4; i < uv.Count; i += 8)
+                    for (int j = 0; j < 4; ++j)
+                        uv[i + j] = new Vector2(uv[i + j].x, uv[i + j].y * 2);
+            }
             var mesh = new Mesh { name = StandeeTools.RiggedMesh };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uv);
@@ -300,7 +386,7 @@ namespace VccMcp.Editor
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             AssetDatabase.CreateAsset(mesh, folder + "/StandeeBoard.asset");
-            var tex = new Texture2D(AtlasWidth, AtlasHeight, TextureFormat.RGBA32, false)
+            var tex = new Texture2D(atlasWidth, height, TextureFormat.RGBA32, false)
                 { name = "StandeeEdge", wrapMode = TextureWrapMode.Clamp };
             tex.SetPixels32(rim);
             tex.Apply(false);

@@ -77,21 +77,71 @@ internal static class RigSmoke
     {
         var inspection = Call("2davatar_inspect", new {front, back});
         var wrist = (JArray)inspection["joints"]["rightWrist"];
-        var joints = new { rightWrist = new[] {(float)wrist[0] + .006f, (float)wrist[1] + .001f} };
-        foreach (float angle in new[] {0f,45f,90f})
+        var ankle = (JArray)inspection["joints"]["rightAnkle"];
+        var joints = new { rightWrist = new[] {(float)wrist[0] + .006f, (float)wrist[1] + .001f},
+            rightAnkle = new[] {(float)ankle[0] + .006f, (float)ankle[1] + .001f} };
+        Vector3[] flatFeet = null;
+        foreach (var (angle, footAngle, toeLengthRatio) in new[] {
+            (90f, 0f, 0f), (45f, 45f, 0f), (0f, 90f, 0f), (45f, 0f, .085f), (45f, 90f, .14f) })
         {
             var result = Call("2davatar_build", new {front, back, name = "RearHand", handAngle = angle,
-                handBack = "back", sway = 0, thickness = .003f, joints});
+                handBack = "back", footAngle, toeLengthRatio, sway = 0, thickness = .003f, joints});
             string path = (string)result["prefab"];
             var validation = result["validation"];
             Verify(!(bool)validation["idle"] && Mathf.Abs((float)validation["handDegrees"]-angle) < .02f &&
-                Mathf.Abs((float)validation["thickness"] - .003f) < .00001f, "Thickness or hand rotation override");
+                Mathf.Abs((float)validation["footDegrees"]-footAngle) < .02f && (bool)validation["seams"]["connected"] &&
+                Mathf.Abs((float)validation["thickness"] - .003f) < .00001f, "Thickness or plate rotation override");
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             var renderer = prefab.GetComponentInChildren<SkinnedMeshRenderer>();
             var mesh = renderer.sharedMesh;
             var positions = mesh.vertices;
             var weights = mesh.boneWeights;
             var uv = mesh.uv;
+            flatFeet ??= positions;
+            Verify(positions.Length == flatFeet.Length, "Foot angle changed the mesh topology");
+            foreach (string side in new[] {"Left", "Right"})
+            {
+                int foot = Array.FindIndex(renderer.bones, b => b.name == side + "Foot");
+                int shin = Array.FindIndex(renderer.bones, b => b.name == side + "LowerLeg");
+                var pivot = renderer.bones[foot].position;
+                float height = mesh.bounds.size.y;
+                if (side == "Right")
+                {
+                    float width = height * (float)inspection["front"][2] / (float)inspection["front"][3];
+                    var pin = new Vector3(width * (.5f - joints.rightAnkle[0]), height * joints.rightAnkle[1], 0);
+                    Verify(Vector3.Distance(pivot, pin) < .0001f, "Ankle override");
+                }
+                var yaw = Quaternion.AngleAxis(side == "Left" ? -footAngle : footAngle, Vector3.up);
+                float sole = float.PositiveInfinity, toe = 0, heel = 0;
+                float minZ = float.PositiveInfinity, maxZ = float.NegativeInfinity;
+                for (int i = 0; i < positions.Length; ++i)
+                {
+                    int bone = weights[i].boneIndex0;
+                    if (bone != foot && bone != shin) continue;
+                    Verify(Mathf.Abs(positions[i].y - flatFeet[i].y) < .00001f, "Shoe height changed");
+                    if (bone == foot)
+                    {
+                        var expected = pivot + yaw * (flatFeet[i] - pivot);
+                        Vector3 shift = positions[i] - expected;
+                        bool frontFace = i % 4 < 2;
+                        Verify(Mathf.Abs(shift.x) < .0001f && (frontFace ? shift.z : -shift.z) >= -.0001f,
+                            "Toe and heel must project in opposite directions without splaying sideways");
+                        toe = Mathf.Max(toe, shift.z);
+                        heel = Mathf.Max(heel, -shift.z);
+                        minZ = Mathf.Min(minZ, positions[i].z);
+                        maxZ = Mathf.Max(maxZ, positions[i].z);
+                        sole = Mathf.Min(sole, positions[i].y);
+                    }
+                    else if (positions[i].y >= pivot.y + .04f * height)
+                        Verify(Vector3.Distance(positions[i], flatFeet[i]) < .0001f, "Foot twist reached upper shin");
+                }
+                Verify(Mathf.Abs(sole) < .00001f, "Sole missed ground level");
+                float reach = height * toeLengthRatio;
+                Verify(Mathf.Abs(toe - reach) < .0001f && heel >= .1f * reach && heel < .5f * reach + .0001f,
+                    "Incorrect toe or heel reach");
+                Verify(Mathf.Abs((float)validation["footDepthMeters"][side.ToLowerInvariant()] - (maxZ - minZ)) < .0001f,
+                    "Measured heel-to-toe distance");
+            }
             foreach (string name in new[] {"LeftHand", "RightHand"})
             {
                 int hand = Array.FindIndex(renderer.bones, b => b.name == name);
@@ -109,7 +159,7 @@ internal static class RigSmoke
             }
             AssetDatabase.DeleteAsset(Path.GetDirectoryName(path).Replace('\\','/'));
         }
-        Debug.Log("[RigSmoke] Rear hand artwork, wrist override, 0/45/90 degrees PASS");
+        Debug.Log("[RigSmoke] Wrist and ankle overrides, 0/45/90 plates, toe reach, heel depth and level soles PASS");
     }
 
     internal static void Check(string sheet, JObject inspection)
@@ -117,6 +167,11 @@ internal static class RigSmoke
         Call("2davatar_build", new {sheet, name = "Bad", joints = new { leftWrist = new[] { .1f, .5f } } }, true);
         Call("2davatar_build", new {sheet, name = "Bad", thickness = 0}, true);
         Call("2davatar_build", new {sheet, name = "Bad", handAngle = 91}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", footAngle = -1}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", footAngle = 91}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", toeLengthRatio = -.001f}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", toeLengthRatio = .141f}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", toeLengthRatio = false}, true);
         Call("2davatar_build", new {sheet, name = "Bad", handBack = "side"}, true);
         Call("2davatar_build", new {sheet, name = "Bad", sway = -.1f}, true);
         Call("2davatar_build", new {sheet, name = "Bad", joints = new { leftHip = new[] {.64f,.50f}, rightHip = new[] {.36f,.55f} }}, true);
@@ -126,6 +181,9 @@ internal static class RigSmoke
         var report = Call("2davatar_validate", new {prefab = path});
         Verify((bool)report["humanoid"] && (int)report["bones"] == 19 && (int)report["fingerBones"] == 0 &&
             (bool)report["idle"] && Mathf.Abs((float)report["handDegrees"]-45f) < .02f &&
+            Mathf.Abs((float)report["footDegrees"]-35f) < .02f &&
+            (float)report["footDepthMeters"]["left"] > .085f * (float)report["height"] &&
+            (float)report["footDepthMeters"]["right"] > .085f * (float)report["height"] &&
             (bool)report["seams"]["connected"] && (bool)report["seams"]["sideWalls"], "Rig report");
         Call("3davatar_export", new {prefab = path, author = "Fixture", target = "both"}, true);
         CheckPose(path, (float)report["height"], (float)inspection["joints"]["leftWrist"][1]);
@@ -179,6 +237,10 @@ internal static class RigSmoke
             var p = mesh.vertices;
             var weights = mesh.boneWeights;
             float h = mesh.bounds.size.y;
+            var bones = skin.bones;
+            int[] shoes = Enumerable.Range(0, weights.Length).Where(i =>
+                bones[weights[i].boneIndex0].name.EndsWith("Foot", StringComparison.Ordinal)).ToArray();
+            Verify(shoes.Length > 0, "Missing shoe vertices");
             var seen = new Dictionary<(Vector3, BoneWeight), int>();
             var pairs = new List<(int a, int b)>();
             // Exclude the duplicated rim corners and same-row caps.
@@ -224,6 +286,13 @@ internal static class RigSmoke
                     skin.BakeMesh(frame);
                     frame.GetVertices(verts);
                     Verify(verts.Count == p.Length && frame.bounds.size.sqrMagnitude < 9 * h * h, test + " invalid geometry");
+                    if (test == "Walk" || test == "Run")
+                    {
+                        float sole = float.PositiveInfinity;
+                        foreach (int vertex in shoes) sole = Mathf.Min(sole, verts[vertex].y);
+                        Verify(sole >= -.0001f, test + " shoe below ground");
+                        if (test == "Walk") Verify(sole < .0001f, "Walking without a support foot");
+                    }
                     foreach (var pair in pairs)
                         worst = Mathf.Max(worst, Vector3.Distance(verts[pair.a], verts[pair.b]));
                     if (i == 0) start = verts.ToArray();

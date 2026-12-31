@@ -18,7 +18,11 @@ namespace VccMcp.Editor
         readonly Vector3[] positions;
         readonly Vector3[] grip = new Vector3[2];
         readonly Vector3[] palmNormal = new Vector3[2];
+        readonly Bounds[] shoes = new Bounds[2];
         internal float Height { get; }
+        internal Vector3 FeetCenter => (T(Bone.LeftFoot).position + T(Bone.RightFoot).position
+            + Vector3.forward * (shoes[0].center.z + shoes[1].center.z)) * .5f;
+        internal float FootDepth => Mathf.Max(shoes[0].size.z, shoes[1].size.z);
         internal float PropSize => .048f * Height;
         internal Quaternion PropRotation { get; private set; }
         internal Vector3 Target { get; private set; }
@@ -44,15 +48,20 @@ namespace VccMcp.Editor
             for (int i = 0; i < 2; i++)
             {
                 int id = Array.IndexOf(bones, T(i == 0 ? Bone.RightHand : Bone.LeftHand));
-                if (id < 0) throw new ArgumentException("양손 본을 확인하세요.");
+                int foot = Array.IndexOf(bones, T(i == 0 ? Bone.RightFoot : Bone.LeftFoot));
+                if (id < 0 || foot < 0) throw new ArgumentException("양손과 양발 본을 확인하세요.");
                 var bounds = new Bounds(Vector3.zero, Vector3.zero);
                 for (int j = 0; j < vertices.Length; ++j)
+                {
+                    if (weights[j].boneIndex0 == foot)
+                        shoes[i].Encapsulate(bind[foot].MultiplyPoint3x4(vertices[j]));
                     if (weights[j].boneIndex0 == id)
                     {
                         bounds.Encapsulate(bind[id].MultiplyPoint3x4(vertices[j]));
                         if (j % 8 == 0 && j + 2 < vertices.Length)
                             palmNormal[i] = bind[id].MultiplyVector(vertices[j + 2] - vertices[j]).normalized;
                     }
+                }
                 grip[i] = bounds.center;
             }
         }
@@ -140,11 +149,18 @@ namespace VccMcp.Editor
                 Vector3 foot = right ? rightFoot : leftFoot;
                 foot.z += Height * (run ? .168f : .141f) * advance;
                 foot.y += Height * (run ? .19f : .061f) * lift * lift;
+                // At toe-off the foot pitches down before the ankle rises.
+                // Keep the lowest possible toe above the preview floor,
+                // solving for the new ankle height before bending the knee.
+                var pitch = Quaternion.Euler(lift * (run ? 37 : 14) * (1 - swing), 0, 0);
+                var shoe = shoes[right ? 0 : 1];
+                var toe = new Vector3(0, shoe.min.y, shoe.max.z);
+                foot.y = Mathf.Max(foot.y, -(pitch * toe).y);
                 var ankle = T(right ? Bone.RightFoot : Bone.LeftFoot);
                 Solve(T(right ? Bone.RightUpperLeg : Bone.LeftUpperLeg),
                     T(right ? Bone.RightLowerLeg : Bone.LeftLowerLeg), ankle, foot,
                     Vector3.forward + s * .08f * Vector3.right);
-                ankle.rotation = Quaternion.Euler(lift * (run ? 37 : 14) * (1 - swing), 0, 0);
+                ankle.rotation = pitch;
                 float arm = s * Mathf.Cos(angle + (run ? .35f : -.22f));
                 Swing(T(right ? Bone.RightUpperArm : Bone.LeftUpperArm), run ? 18 + 43 * arm : 4 + 23 * arm);
                 Swing(T(right ? Bone.RightLowerArm : Bone.LeftLowerArm), run ? -74 + 13 * arm : -15 + 6 * arm);

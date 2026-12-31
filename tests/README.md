@@ -16,6 +16,8 @@
 6. 프로젝트 루트의 `hands.png`는 왼쪽부터 35°·45°·55°이며 위는 정면, 아래는 측면입니다. `rig-preview.png`에서는 앞·사선·옆·뒤와 손 확대, 대기·팔 뻗기·착석을 확인합니다. `hands-default.png`는 기본값에서 양손과 측면 손등을 확대해 보여줍니다. `preview.png`와 `Navi.unitypackage`는 고정형 결과입니다.
 7. 에디터 종료 후 같은 테스트 프로젝트에서 `-executeMethod RigSmoke.Reload`를 실행합니다. `rig-test.json`에 기록된 프리팹을 새 세션에서 불러와 자세와 애니메이션을 다시 검사하고 `[RigSmoke] Reopened prefab PASS`를 확인합니다.
 
+손발 회귀 검사는 MCP 기본값(손 45°, 발 35°, 앞코 돌출 8.5%), 범위 밖의 입력 거부, 0°·45°·90° 조합과 돌출 길이 0·8.5·14%를 포함합니다. 발목 위치를 옮긴 뒤 발등 회전, 앞코와 뒤꿈치의 방향, 정면 폭, 밑창 높이와 종아리 위치를 비교합니다. 걷기·뛰기에서 발이 0.1 mm 넘게 바닥을 뚫거나 걷기에서 두 발이 모두 바닥에서 0.1 mm 이상 뜨면 실패합니다. **등신대 자세 테스트 → 발 확대**에서 걷기 0%의 좌우 −48°·48°와 양쪽 측면을 확인하세요.
+
 #### VSeeFace와 Warudo 모듈 검증
 
 - `python scripts/build_vseeface.py`로 `dist/vseeface.zip`을 빌드합니다. [ouor/vrc-to-vrm 고정 커밋](https://github.com/ouor/vrc-to-vrm/tree/3b3e25f40970c915c31f5af7e6d89bc68d59b5d8)의 ZIP과 SHA-256을 대조합니다. 로컬 ZIP은 `--source <ZIP>`으로 지정합니다. MIT 고지와 변환 코드만 포함하고 네임스페이스를 분리하며 기존 결과 폴더를 덮어쓰지 않습니다.

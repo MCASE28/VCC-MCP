@@ -112,7 +112,9 @@ namespace VccMcp.Editor
                 throw new InvalidOperationException("Output directory cannot be a link.");
         }
 
-        public string Build(string name, float height, float eye, StandeeLayout layout, float thickness, float sway, bool rearHands, float handAngle)
+        public string Build(string name, float height, float eye, StandeeLayout layout, float thickness, float sway, bool rearHands,
+            float handAngle, float footAngle = StandeeTools.DefaultFootAngle,
+            float toeLengthRatio = StandeeTools.DefaultToeLengthRatio)
         {
             if (UnityEditor.SceneManagement.PrefabStageUtility.GetCurrentPrefabStage() != null)
                 throw new InvalidOperationException("Close Prefab Mode before building an avatar.");
@@ -126,8 +128,11 @@ namespace VccMcp.Editor
             if (layout != null)
             {
                 layout.Validate();
-                if (!(thickness >= .003f && thickness <= .04f && sway >= 0 && sway <= 1 && handAngle >= 0 && handAngle <= 90))
-                    throw new ArgumentException("Expected 0.003–0.04 m thickness, 0–1 sway and 0–90 degree handAngle.");
+                if (!(thickness >= .003f && thickness <= .04f && sway >= 0 && sway <= 1 &&
+                      handAngle >= 0 && handAngle <= 90 && footAngle >= 0 && footAngle <= 90))
+                    throw new ArgumentException("Expected 0.003–0.04 m thickness, 0–1 sway and 0–90 degree handAngle and footAngle.");
+                if (!(toeLengthRatio >= 0 && toeLengthRatio <= StandeeTools.MaxToeLengthRatio))
+                    throw new ArgumentException($"Expected toeLengthRatio between 0 and {StandeeTools.MaxToeLengthRatio}.");
                 if (name == "Hips" || name == "StandeeBoard" || Array.IndexOf(HumanTrait.BoneName, name) >= 0)
                     throw new ArgumentException("Use a name different from a humanoid bone.");
             }
@@ -206,7 +211,8 @@ namespace VccMcp.Editor
                     float w = mat.mainTexture.width, h = mat.mainTexture.height;
                     Rect UV(RectInt r, int offset) => new Rect(offset / w, Padding / h, r.width / w, r.height / h);
                     var board = new StandeeBoard(layout, rig, new StandeeMask(front, a, false),
-                        new StandeeMask(back, b, true), UV(a, Padding), UV(b, a.width + Padding * 3), thickness, rearHands, handAngle);
+                        new StandeeMask(back, b, true), UV(a, Padding), UV(b, a.width + Padding * 3),
+                        thickness, rearHands, handAngle, footAngle, toeLengthRatio * height);
                     board.Create(root, folder, mat);
                 }
                 var avatar = root.AddComponent<VRCAvatarDescriptor>();

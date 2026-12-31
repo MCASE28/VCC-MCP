@@ -10,7 +10,9 @@ namespace VccMcp.Editor
         bool pair, flat;
         Texture2D front, back, sheet;
         string avatarName = "Standee", message;
-        float height = 1.65f, eye = .89f, thicknessMM = 14, sway = .65f, handAngle = StandeeTools.DefaultHandAngle;
+        float height = 1.65f, eye = .89f, thicknessMM = 14, sway = .65f;
+        float handAngle = StandeeTools.DefaultHandAngle, footAngle = StandeeTools.DefaultFootAngle;
+        float toeLengthRatio = StandeeTools.DefaultToeLengthRatio;
         int handBack, drag = -1;
         StandeeLayout pins;
         Rect crop;
@@ -21,6 +23,15 @@ namespace VccMcp.Editor
             (Texture2D)EditorGUILayout.ObjectField(label, value, typeof(Texture2D), false);
         Standee Input() => new Standee(pair ? null : AssetDatabase.GetAssetPath(sheet),
             pair ? AssetDatabase.GetAssetPath(front) : null, pair ? AssetDatabase.GetAssetPath(back) : null);
+
+        static float PlateAngle(string label, float degrees)
+        {
+            degrees = EditorGUILayout.Slider(label + " 각도 (정면 0°)", degrees, 0, 90);
+            float radians = degrees * Mathf.Deg2Rad;
+            EditorGUILayout.LabelField($"{label} 그림의 예상 폭   정면 {Mathf.Abs(Mathf.Cos(radians)):P0}  ·  측면 {Mathf.Sin(radians):P0}",
+                EditorStyles.miniLabel);
+            return degrees;
+        }
 
         internal void Draw()
         {
@@ -41,11 +52,13 @@ namespace VccMcp.Editor
             {
                 thicknessMM = EditorGUILayout.Slider("판 두께 (mm)", thicknessMM, 3, 40);
                 sway = EditorGUILayout.Slider("대기 흔들림", sway, 0, 1);
-                handAngle = EditorGUILayout.Slider("손등 각도 (정면 0°)", handAngle, 0, 90);
-                float radians = handAngle * Mathf.Deg2Rad;
-                EditorGUILayout.LabelField($"손등 그림의 예상 폭   정면 {Mathf.Abs(Mathf.Cos(radians)):P0}  ·  측면 {Mathf.Sin(radians):P0}",
-                    EditorStyles.miniLabel);
+                handAngle = PlateAngle("손등", handAngle);
                 handBack = EditorGUILayout.Popup("손등에 쓸 원화", handBack, new[] { "앞면", "뒷면" });
+                footAngle = PlateAngle("발등", footAngle);
+                toeLengthRatio = EditorGUILayout.Slider("발끝 돌출 (키의 %)", toeLengthRatio * 100, 0,
+                    StandeeTools.MaxToeLengthRatio * 100) / 100;
+                EditorGUILayout.LabelField($"앞코를 약 {height * toeLengthRatio * 100:F1} cm 앞으로 뻗습니다. 0이면 회전만 적용합니다.",
+                    EditorStyles.miniLabel);
                 using (new EditorGUI.DisabledScope(!Ready))
                     if (GUILayout.Button(pins == null ? "관절 위치 확인" : "자동 위치로 되돌리기"))
                     {
@@ -69,7 +82,7 @@ namespace VccMcp.Editor
                     {
                         using var input = Input();
                         string path = input.Build(avatarName, height, eye, flat ? null : pins ?? input.Layout(),
-                            thicknessMM / 1000, sway, handBack == 1, handAngle);
+                            thicknessMM / 1000, sway, handBack == 1, handAngle, footAngle, toeLengthRatio);
                         StandeeTools.Validate(path);
                         StandeeTools.Place(path);
                         message = path;
@@ -81,7 +94,7 @@ namespace VccMcp.Editor
 
         void DrawJoints()
         {
-            EditorGUILayout.LabelField("원화에서 점을 끌어 위치를 조정하세요.", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("관절을 끌어 맞추세요. 발목은 신발 입구 중앙에 둡니다.", EditorStyles.miniLabel);
             var area = GUILayoutUtility.GetRect(100, 390, GUILayout.ExpandWidth(true));
             float h = Mathf.Min(area.height - 20, (area.width - 20) / aspect);
             var rect = new Rect(area.center.x - h * aspect * .5f, area.center.y - h * .5f, h * aspect, h);

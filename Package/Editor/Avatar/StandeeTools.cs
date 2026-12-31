@@ -12,6 +12,9 @@ namespace VccMcp.Editor
     internal static class StandeeTools
     {
         internal const float DefaultHandAngle = 45f;
+        internal const float DefaultFootAngle = 35f;
+        internal const float DefaultToeLengthRatio = .085f;
+        internal const float MaxToeLengthRatio = .14f;
         internal const string RiggedMesh = "StandeeBoard";
         internal static bool IsStandee(GameObject root) =>
             root.transform.Find(RiggedMesh)?.GetComponent<SkinnedMeshRenderer>()?.sharedMesh?.name == RiggedMesh;
@@ -26,8 +29,11 @@ namespace VccMcp.Editor
             "Supply sheet (left front, right back) or both front and back. Inspect with " + InspectTool +
             " and check the estimated joints on the trimmed front view before calling " + BuildTool + ". " +
             "By default create a thin articulated PC standee, optional joint overrides, single-piece hands angled outward (handAngle defaults to 45 degrees, 0 front to 90 side). " +
+            "Adjust footAngle separately for both shoes (default 35 degrees, 0 front to 90 side). Centre the ankle pins at the shoe openings. " +
+            "Use toeLengthRatio (default 0.085 of height) for forward projection below the ankle. Zero keeps only foot rotation. " +
             "Use rigged=false only for the original flat board. New assets only. " +
-            "Validate the returned prefab path with " + ValidateTool + ". Check seams.connected on articulated rigs. " +
+            "Validate the returned prefab path with " + ValidateTool + ". Check seams.connected, handDegrees and footDegrees on articulated rigs. " +
+            "Check footDepthMeters, the ankle joins and sole heights at full stride, from the side and at both 45-degree views. " +
             "Keep shoulders, cuffs and joined hems connected even if the artwork needs to stretch locally. Keep intentional limb gaps. " +
             "Test T-pose, walk, run, pickup with both hands, and sit/stand in the isolated standee preview. " +
             "Also raise each clavicle separately through 0-90 degrees. Inspect intermediate poses from the front, rear and side. If a joint opens, adjust the pins and rebuild separately. " +
@@ -43,7 +49,7 @@ namespace VccMcp.Editor
         {
             Tool(StatusTool, "Identify project and editor state.", new {}),
             Tool(InspectTool, "Measure artwork and estimate joint pins on the trimmed front view.", new { sheet, front, back }),
-            Tool(BuildTool, "Create a two-sided PC avatar. Default rig has arms, legs, and single-piece hands. Optional scene placement with Undo.",
+            Tool(BuildTool, "Create a two-sided PC avatar. Default rig has arms, legs and independently adjustable hand and foot plate angles. Optional scene placement with Undo.",
                 new { sheet, front, back, name = new { type = "string" },
                     height = new { type = "number", minimum = .5, maximum = 3, @default = 1.65 },
                     eye = new { type = "number", minimum = .5, maximum = .99, @default = .89, description = "Eye height / visible height" },
@@ -52,6 +58,10 @@ namespace VccMcp.Editor
                     sway = new { type = "number", minimum = 0, maximum = 1, @default = .65, description = "Small idle movement, 0 disables" },
                     handAngle = new { type = "number", minimum = 0, maximum = 90, @default = DefaultHandAngle,
                         description = "Outward degrees of each hand plate, 0 faces front and 90 faces sideways" },
+                    footAngle = new { type = "number", minimum = 0, maximum = 90, @default = DefaultFootAngle,
+                        description = "Turn the shoe artwork outward around each ankle. 0 faces front, 90 faces sideways." },
+                    toeLengthRatio = new { type = "number", minimum = 0, maximum = MaxToeLengthRatio, @default = DefaultToeLengthRatio,
+                        description = "Added forward toe reach divided by avatar height. Set both this and footAngle to 0 for the original flat feet." },
                     handBack = new { type = "string", @enum = new[] { "front", "back" }, @default = "front",
                         description = "Which artwork to show on the outward side of both hands" },
                     joints = new { type = "object", description = "Optional overrides of inspect.joints: e.g. rightWrist=[0.1,0.52]. Avatar right is image left." },
@@ -79,10 +89,14 @@ namespace VccMcp.Editor
                             throw new ArgumentException("Expected boolean rigged and/or a joints object.");
                         string handBack = (string)args["handBack"] ?? "front";
                         if (handBack != "front" && handBack != "back") throw new ArgumentException("Expected handBack front or back.");
+                        if (args["toeLengthRatio"] is JToken toe && toe.Type != JTokenType.Integer && toe.Type != JTokenType.Float)
+                            throw new ArgumentException("Expected numeric toeLengthRatio.");
                         var layout = ((bool?)args["rigged"] ?? true) ? input.Layout() : null;
                         layout?.Apply(args["joints"] as JObject);
                         string path = input.Build((string)args["name"], (float?)args["height"] ?? 1.65f, (float?)args["eye"] ?? .89f,
-                            layout, (float?)args["thickness"] ?? .014f, (float?)args["sway"] ?? .65f, handBack == "back", (float?)args["handAngle"] ?? DefaultHandAngle);
+                            layout, (float?)args["thickness"] ?? .014f, (float?)args["sway"] ?? .65f, handBack == "back",
+                            (float?)args["handAngle"] ?? DefaultHandAngle, (float?)args["footAngle"] ?? DefaultFootAngle,
+                            (float?)args["toeLengthRatio"] ?? DefaultToeLengthRatio);
                         var validation = Validate(path);
                         if (place) Place(path);
                         return new { prefab = path, placed = place, joints = layout?.Describe(), validation };
@@ -152,8 +166,9 @@ namespace VccMcp.Editor
             float depth = Vector3.Distance(positions[0], positions[2]);
             if (!(depth >= .00299f && depth <= .04001f) || mesh.GetIndexCount(1) == 0)
                 throw new InvalidOperationException("Missing side wall.");
-            float? angle = null;
+            float? handAngle = null, footAngle = null;
             float handDepth = Mathf.Min(depth, .0031f * mesh.bounds.size.y);
+            float leftDepth = 0, rightDepth = 0;
             foreach (int s in StandeeLayout.Sides)
             {
                 string side = StandeeRig.Side(s);
@@ -163,22 +178,49 @@ namespace VccMcp.Editor
                     if (!Array.Exists(weights, w => w.boneIndex0 == joint && w.weight0 > .5f))
                         throw new InvalidOperationException("Unweighted joint " + side + part);
                 }
-                int hand = id(side + "Hand");
+                int hand = id(side + "Hand"), foot = id(side + "Foot");
+                float minZ = float.PositiveInfinity, maxZ = float.NegativeInfinity;
                 for (int i = 0; i < positions.Length; i += 4)
                 {
-                    if (weights[i].boneIndex0 != hand) continue;
-                    var across = positions[i] - positions[i+2];
-                    if (Mathf.Abs(across.magnitude - handDepth) > .0001f || across.x * across.z * s < -1e-7f)
-                        throw new InvalidOperationException("Hand plate is twisted inward or has inconsistent thickness.");
-                    float measured = Mathf.Atan2(Mathf.Abs(across.x), Mathf.Abs(across.z)) * Mathf.Rad2Deg;
-                    if (angle.HasValue && Mathf.Abs(angle.Value - measured) > .02f)
-                        throw new InvalidOperationException("Inconsistent hand plate angles.");
-                    angle = measured;
+                    int joint = weights[i].boneIndex0;
+                    if (joint == hand) CheckPlate(i, s, handDepth, "hand", ref handAngle);
+                    if (joint != foot) continue;
+                    CheckPlate(i, s, depth, "foot", ref footAngle);
+                    minZ = Mathf.Min(minZ, Mathf.Min(positions[i+2].z, positions[i+3].z));
+                    maxZ = Mathf.Max(maxZ, Mathf.Max(positions[i].z, positions[i+1].z));
                 }
+                if (s < 0) leftDepth = maxZ - minZ;
+                else rightDepth = maxZ - minZ;
+            }
+            void CheckPlate(int index, int side, float expectedDepth, string part, ref float? angle)
+            {
+                var across = positions[index] - positions[index + 2];
+                if (part == "foot")
+                {
+                    // Toe and heel move along Z. The horizontal edge of the
+                    // artwork still measures the original yaw on every row.
+                    var edge = positions[index + 1] - positions[index];
+                    var normal = new Vector3(-edge.z, 0, edge.x).normalized * expectedDepth;
+                    var extra = across - normal;
+                    var other = positions[index + 1] - positions[index + 3];
+                    if (Mathf.Abs(extra.x) > .0001f || Mathf.Abs(extra.y) > .0001f ||
+                        extra.z < -.0001f || Vector3.Distance(other, across) > .0001f)
+                        throw new InvalidOperationException("Invalid toe or heel projection.");
+                    across = normal;
+                }
+                if (Mathf.Abs(across.magnitude - expectedDepth) > .0001f ||
+                    across.x * side < -.000001f || across.z < -.000001f || Mathf.Abs(across.y) > .000001f)
+                    throw new InvalidOperationException($"Invalid {part} plate direction or thickness.");
+                float measured = Mathf.Atan2(Mathf.Abs(across.x), Mathf.Abs(across.z)) * Mathf.Rad2Deg;
+                if (angle.HasValue && Mathf.Abs(angle.Value - measured) > .02f)
+                    throw new InvalidOperationException($"Inconsistent {part} plate angles.");
+                angle = measured;
             }
             var texture = renderer.sharedMaterials[0].mainTexture;
             var seams = CheckSeams(mesh, positions, weights, id("LeftHand"), id("RightHand"));
-            return new { rigged = true, humanoid = true, bones = bones.Length, seams, handDegrees = Math.Round(angle.Value, 2), fingerBones = 0,
+            return new { rigged = true, humanoid = true, bones = bones.Length, seams,
+                handDegrees = Math.Round(handAngle.Value, 2), footDegrees = Math.Round(footAngle.Value, 2), fingerBones = 0,
+                footDepthMeters = new { left = leftDepth, right = rightDepth },
                 thickness = depth, handThickness = handDepth, height = mesh.bounds.size.y, eyeMeters = descriptor.ViewPosition.y,
                 hipMeters = renderer.rootBone.localPosition.y, triangles = mesh.triangles.Length / 3,
                 texture = new[] { texture.width, texture.height }, idle = descriptor.customizeAnimationLayers,

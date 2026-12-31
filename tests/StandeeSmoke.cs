@@ -82,11 +82,21 @@ public static class StandeeSmoke
             Require(guide == (string)init["result"]["instructions"], "Guide differs from instructions");
             Require(guide.Contains("com.vrchat.avatars") && guide.Contains("2davatar_*") &&
                 guide.Contains("stop before editing") && !guide.Contains("world_"), "Wrong SDK instructions");
-            Require(guide.Contains("seams.connected") && guide.Contains("T-pose") && guide.Contains("stretch"),
+            Require(guide.Contains("seams.connected") && guide.Contains("T-pose") && guide.Contains("stretch") &&
+                guide.Contains("footAngle") && guide.Contains("footDegrees") &&
+                guide.Contains("toeLengthRatio") && guide.Contains("footDepthMeters"),
                 "Missing standee joint inspection instructions");
             var expected = new[] { "2davatar_status", "2davatar_inspect", "2davatar_build", "2davatar_validate",
                 "3davatar_status", "3davatar_inspect", "3davatar_export", "3davatar_validate" };
-            var names = Request("tools/list")["result"]["tools"].Select(t => (string)t["name"]).ToArray();
+            var tools = Request("tools/list")["result"]["tools"];
+            var names = tools.Select(t => (string)t["name"]).ToArray();
+            var build = tools.Single(t => (string)t["name"] == "2davatar_build")["inputSchema"]["properties"];
+            var foot = build["footAngle"];
+            Require((string)foot["type"] == "number" && (float)foot["minimum"] == 0 && (float)foot["maximum"] == 90 &&
+                (float)foot["default"] == 35 && (float)build["handAngle"]["default"] == 45, "Plate angle schema");
+            var toe = build["toeLengthRatio"];
+            Require((string)toe["type"] == "number" && (float)toe["minimum"] == 0 && (float)toe["maximum"] == .14f &&
+                (float)toe["default"] == .085f, "Toe extension schema");
             Require(names.Length == expected.Length && expected.All(n => names.Contains(n) && guide.Contains(n)),
                 "Unexpected avatar tool names or incomplete guide");
             var wrong = Request("tools/call", new { name = "world_status", arguments = new {} })["result"];
