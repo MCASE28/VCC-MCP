@@ -2,11 +2,11 @@
 
 Unity 2022.3에서 VRChat 월드를 편집하거나 아바타를 제작하는 MCP 패키지입니다. Worlds 프로젝트는 월드 도구 18개, Avatars 프로젝트는 2D 양면 등신대 도구 4개와 3D VRM 변환 도구 4개를 제공합니다. 모두 같은 제어판과 `vcc_mcp` 설정을 사용합니다.
 
-[**VCC-MCP 1.2.0**](https://github.com/MCASE28/VCC-MCP/releases/tag/v1.2.0)에서는 관절과 두께가 있는 양면 등신대를 만들 수 있습니다. 같은 VCC 저장소에서 **VCC-MCP VRM (VSeeFace + Warudo)** 패키지를 추가하면 기존 VRChat 3D 아바타를 방송용 VRM 0.x로 내보낼 수 있습니다.
+[**VCC-MCP 1.3.0**](https://github.com/MCASE28/VCC-MCP/releases/tag/v1.3.0)에서는 관절형 양면 등신대의 어깨와 손목 연결을 개선하고, 씬을 건드리지 않고 T 포즈·걷기·뛰기·집기·앉기를 확인하는 [자세 테스트](#관절이-벌어질-때의-작업-기준)를 추가했습니다. 같은 VCC 저장소에서 **VCC-MCP VRM (VSeeFace + Warudo)** 패키지를 추가하면 기존 VRChat 3D 아바타를 방송용 VRM 0.x로 내보낼 수 있습니다.
 
 ## 로컬 ZIP으로 사용하기
 
-Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 [기본 패키지 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.2.0/io.github.mcase28.vcc-mcp-1.2.0.zip)을 풉니다. 이 폴더 바로 아래에 `package.json`이 있어야 합니다. 기존 패키지가 있다면 중복 설치하지 마세요.
+Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 [기본 패키지 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.3.0/io.github.mcase28.vcc-mcp-1.3.0.zip)을 풉니다. 이 폴더 바로 아래에 `package.json`이 있어야 합니다. 기존 패키지가 있다면 중복 설치하지 마세요.
 
 ## VCC에서 설치하기
 
@@ -45,7 +45,7 @@ Unity가 프로젝트를 열거나 스크립트를 다시 로드할 때 설치�
 
 씬 또는 프리팹에 있는 VRChat Humanoid 아바타를 VRM 0.x로 내보냅니다. 원본 모델과 의상의 변환 및 방송 이용 조건을 확인하고, 처음에는 저장한 프로젝트의 복사본에서 작업하세요.
 
-1. 변환할 Avatars 프로젝트에 기본 패키지 1.2.0과 [lilToon](https://github.com/lilxyzw/lilToon/releases) 2.3.4 이상을 준비합니다. VCC로 이미 설치했다면 그대로 사용합니다.
+1. 변환할 Avatars 프로젝트에 기본 패키지 1.2.0 이상과 [lilToon](https://github.com/lilxyzw/lilToon/releases) 2.3.4 이상을 준비합니다. VCC로 이미 설치했다면 그대로 사용합니다.
 2. Unity에서 **Assets → Import Package → Custom Package**로 [UniVRM 0.131.2](https://github.com/vrm-c/UniVRM/releases/tag/v0.131.2)의 VRM 0.x용 `UniVRM-0.131.2_a471.unitypackage`를 한 번 가져옵니다. UniGLTF도 포함됩니다. 이미 같은 패키지가 있다면 중복 설치하지 마세요. VRM 1.0용 패키지만 설치한 상태에서는 이 변환기가 활성화되지 않습니다.
 3. Unity를 닫고 VCC의 **Manage Project**에서 **VCC-MCP VRM (VSeeFace + Warudo)** 패키지를 추가합니다. 수동 설치를 선호한다면 [변환 모듈 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.2.0/vseeface.zip)을 `Packages/io.github.mcase28.vcc-mcp.vseeface/`에 풀어 이 폴더 바로 아래에 `package.json`이 오도록 합니다. 두 설치 방법 중 하나만 사용하세요.
 4. Unity를 다시 열고 **Tools → VCC-MCP → Control Panel → 3D VRM**에서 버전과 사용 앱을 확인합니다. 아바타를 지정하고 **리그 및 표정 검사**로 Humanoid, 스킨 메시, 모음과 눈꺼풀 연결을 확인합니다.
@@ -80,7 +80,23 @@ PC용 양면 등신대입니다. 관절형은 앞뒤 원화 사이에 얇은 옆
 2. `Assets/` 아래의 투명 전신 PNG를 선택합니다. 시트는 왼쪽 절반에 앞면, 오른쪽에 뒷면을 넣고 중앙에 투명 여백을 둡니다. 두 장이면 앞뒤를 각각 지정합니다. 뒷면은 뒤에서 본 원화 그대로 사용하세요.
 3. **관절 위치 확인**을 누르고 원화 위의 점을 끌어 어깨, 팔꿈치, 손목, 손끝, 엉덩이, 무릎과 발목을 맞춥니다. 손목은 소매 끝, 손끝은 가장 아래쪽 손가락에 둡니다. 엉덩이 양쪽의 높이는 같이 움직입니다.
 4. 아래 설정을 조절한 뒤 **새 프리팹 생성 후 씬에 배치**를 누릅니다. `Assets/2D2VRC/Generated/`에 새 폴더를 만들며 이름이 겹치면 번호를 붙입니다. 기존 프리팹에는 자동 적용되지 않습니다. 씬 배치는 Undo로 취소할 수 있고 저장은 직접 합니다.
-5. [VRChat SDK의 리그 요건](https://creators.vrchat.com/avatars/rig-requirements/)을 확인하고 PC용 **Builder → Build & Test**에서 시점, 발 위치, 양손으로 물건 집기, 착석과 일어서기를 확인합니다. 실제 잡기와 앉기는 클라이언트의 IK, 입력 장치와 월드의 Pickup 및 Station 설정에 따라 달라집니다.
+5. **Tools → VCC-MCP → 등신대 자세 테스트**에서 프리팹을 선택하고 아래 순서대로 확인합니다. 씬의 등신대나 그 아래 본을 선택해도 됩니다. 비활성 인스턴스도 저장된 프리팹의 복제본으로 검사하므로 씬에서 조절 중인 본과 활성 상태가 유지됩니다.
+6. [VRChat SDK의 리그 요건](https://creators.vrchat.com/avatars/rig-requirements/)을 확인하고 PC용 **Builder → Build & Test**에서 시점, 발 위치, 양손으로 물건 집기, 착석과 일어서기를 확인합니다. 실제 잡기와 앉기는 클라이언트의 IK, 입력 장치와 월드의 Pickup 및 Station 설정에 따라 달라집니다.
+
+### 관절이 벌어질 때의 작업 기준
+
+**자세를 바꿀 때 관절 사이로 배경이 보이지 않는 것이 우선입니다.** 어깨·소매 끝·바지 안쪽의 무늬가 조금 늘어나도 됩니다. 팔과 몸 사이, 다리 사이처럼 원래 떨어져 있는 공간은 유지합니다. 생성기는 앞뒤 원화의 경계를 각각 찾고, 맞닿는 부분의 정점과 본 가중치를 일치시킵니다. 손목에서는 소매 끝을 손등 각도에 맞춰 비틉니다.
+
+| 검사 | 재생을 멈추고 슬라이더로 확인할 지점 |
+| --- | --- |
+| T 포즈 | 양팔을 수평으로 편 뒤 왼쪽과 오른쪽 어깨만 따로 0~90° 돌립니다. 앞뒤에서 목깃과 소매 사이, 겨드랑이에 틈이 생기는지 봅니다. |
+| 걷기·뛰기 | 발을 교차할 때와 보폭이 가장 클 때 골반·옷단·무릎을 앞뒤와 옆에서 봅니다. |
+| 집기 | 좌우 손을 바꿔 가며 주황색 큐브를 향해 뻗고 들어 올린 뒤 놓을 때 손목과 소매가 붙어 있는지 봅니다. |
+| 앉기 | 내려가는 중간, 무릎을 굽힌 끝 자세, 다시 선 상태에서 골반과 허벅지 사이를 살핍니다. |
+
+`2davatar_validate`의 `seams.connected`는 양쪽 어깨와 손목의 정점 위치, 가중치와 판 옆면의 연결을 검사합니다. 원화의 투명 픽셀이나 모든 동작에서의 가림까지 판정하지는 않습니다. 값이 `false`이거나 육안으로 틈이 보이면 앞뒤 윤곽과 관절 위치를 다시 맞추고 새 프리팹을 만들어 비교하세요. 기존 프리팹은 검사 후 교체합니다. 패키지 업데이트만으로 기존 메시는 바뀌지 않습니다.
+
+### 등신대 설정과 MCP 도구
 
 | 항목 | 기본값과 조절 방법 |
 | --- | --- |
@@ -98,7 +114,7 @@ PC용 양면 등신대입니다. 관절형은 앞뒤 원화 사이에 얇은 옆
 | `2davatar_status` | 프로젝트, 씬, Unity 및 SDK 버전과 재생·컴파일 상태 |
 | `2davatar_inspect` | `sheet` 또는 `front`와 `back`의 영역, 비율 차이, 예상 관절 위치 `joints` |
 | `2davatar_build` | 같은 PNG 입력과 `name`으로 프리팹 생성. 필요한 관절만 `joints`에 전달해 보정. `place` 기본값은 false |
-| `2davatar_validate` | 반환된 `prefab` 경로의 메시, 시점과 재질 검사. 관절형은 본, 가중치, 판 두께와 양손 각도도 검사 |
+| `2davatar_validate` | 반환된 `prefab` 경로의 메시, 시점과 재질 검사. 관절형은 본, 가중치, 판 두께, 양손 각도와 어깨·손목·옆면 연결(`seams`)도 검사 |
 
 `joints`의 좌표는 여백을 잘라낸 앞면 그림의 왼쪽 아래가 [0, 0], 오른쪽 위가 [1, 1]입니다. 캐릭터의 오른손인 `rightWrist`는 화면 왼쪽입니다. 실제 원화의 `2davatar_inspect` 결과를 확인한 후 조절하세요.
 

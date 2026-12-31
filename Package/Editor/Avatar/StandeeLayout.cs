@@ -160,6 +160,18 @@ namespace VccMcp.Editor
             return new Vector2(l, r) / half;
         }
 
+        // The centre of the crop can fall a few pixels inside one trouser leg.
+        // Skip that sliver on the opposite side before looking up its contour.
+        internal float Inseam(int side, float y)
+        {
+            int half = (crop.width + 1) / 2;
+            int inner = 0;
+            for (int i = 0; i < half * .04f; ++i)
+                if (!Solid(side, i, y)) inner = i + 1;
+            while (inner < half && !Solid(side, inner, y)) inner++;
+            return inner / (float)half;
+        }
+
         internal float Center(int side, float y, float from, float to, float fallback)
         {
             Vector2 span = Range(side, y, from, to);
@@ -188,22 +200,26 @@ namespace VccMcp.Editor
             return samples > 0 ? sum / samples : Color.clear;
         }
 
-        internal float Gap(int side, float y, float hint)
+        internal float Gap(int side, float y, float hint, bool sleeve = false)
         {
             int half = (crop.width + 1) / 2;
             int last = -1, count = 0;
-            float best = -1, score = .015f;
+            // With confirmed arm pins, narrow gaps and a fitted jacket are
+            // useful evidence too. Keep automatic joint inference conservative.
+            float best = -1, score = sleeve ? 0 : .015f;
+            float penalty = sleeve ? .028f : .12f;
             for (int i = 0; i < half; ++i)
             {
                 if (!Solid(side, i, y)) continue;
                 float middle = (i + last + 1) * .5f / half;
                 float gap = (i - last - 1f) / half;
-                if (count >= .055f * half && i > .48f * half && middle > .29f &&
-                    Mathf.Abs(middle - hint) < .32f && gap - Mathf.Abs(middle - hint) * .12f > score &&
+                float confidence = gap - Mathf.Abs(middle - hint) * penalty;
+                if (count >= .055f * half && i > (sleeve ? .32f : .48f) * half && middle > .29f &&
+                    Mathf.Abs(middle - hint) < .32f && confidence > score &&
                     Range(side, y, (float)i / half).y * half - i >= Mathf.Max(2, .012f * half))
                 {
                     best = middle;
-                    score = gap - Mathf.Abs(middle - hint) * .12f;
+                    score = confidence;
                 }
                 last = i;
                 count++;

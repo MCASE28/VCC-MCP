@@ -17,6 +17,15 @@ namespace VccMcp.Editor
         readonly float halfDepth;
         readonly float handAngle;
         readonly bool rearHands;
+        readonly float inseam;
+        const int BodyRows = 800;
+        readonly Sleeve[,] sleeves = new Sleeve[2,2];
+        sealed class Sleeve
+        {
+            internal float top;
+            internal readonly float[] split = new float[BodyRows + 1];
+        }
+        Sleeve Arm(StandeeMask mask, int side) => sleeves[mask == front ? 0 : 1, side < 0 ? 0 : 1];
         // Eight texels per wall. Two walls per strip, seven strips in total.
         const int Stripe = 8, AtlasWidth = Stripe * 14, AtlasHeight = 1024;
         readonly Color32[] rim = new Color32[AtlasWidth * AtlasHeight];
@@ -40,64 +49,100 @@ namespace VccMcp.Editor
             // swing an off-centre fingertip to the wrong side of the wrist.
             rearHands = handBackFromRear;
             handAngle = degrees;
+            // One stable split for both legs. Independent per-row alpha tests
+            // otherwise detach and rejoin a hem as the legs pass one another.
+            float knee = Mathf.Max(pins.Y(-1, Pin.Knee), pins.Y(1, Pin.Knee));
+            inseam = pins.Seat;
+            while (inseam > knee + .05f && front.Inseam(-1, inseam) + front.Inseam(1, inseam) < .04f)
+                inseam -= 1f / BodyRows;
+            foreach (int side in StandeeLayout.Sides)
+            {
+                int i = side < 0 ? 0 : 1;
+                sleeves[0,i] = TraceSleeve(front, side);
+                sleeves[1,i] = TraceSleeve(rear, side);
+            }
         }
 
-        // When a transparent gap separates an arm from the body, follow that gap.
-        // Through the shoulder and overlapping sleeves split along the inner arm.
-        float Cut(StandeeMask mask, int s, float y)
+        // Follow the transparent channel upwards from the wrist. Interpolate
+        // through short occlusions instead of repeatedly cutting into the coat.
+        Sleeve TraceSleeve(StandeeMask mask, int s)
         {
             float shoulder = pins.Y(s, Pin.Shoulder);
             float elbow = pins.Y(s, Pin.Elbow);
             float wrist = pins.Y(s, Pin.Wrist);
-            if (y > shoulder + .02f || y < pins.Y(s, Pin.Tip)) return 1;
-            float hint;
-            if (y > elbow)
+            var sleeve = new Sleeve();
+            int first = Mathf.FloorToInt(wrist * BodyRows);
+            int end = Mathf.CeilToInt(shoulder * BodyRows);
+            int lastGap = -1;
+            for (int row = first; row <= end; row++)
             {
-                float t = Mathf.InverseLerp(elbow, shoulder, y);
-                hint = Mathf.Lerp(pins.Radius(s, Pin.Elbow) - .225f, pins.Radius(s, Pin.Shoulder) - .10f, t);
+                float y = row / (float)BodyRows;
+                float hint = y > elbow
+                    ? Mathf.Lerp(pins.Radius(s, Pin.Elbow) - .225f, pins.Radius(s, Pin.Shoulder) - .06f, Mathf.InverseLerp(elbow, shoulder, y))
+                    : Mathf.Lerp(pins.Radius(s, Pin.Wrist) - .12f, pins.Radius(s, Pin.Elbow) - .225f, Mathf.InverseLerp(wrist, elbow, y));
+                float gap = mask.Gap(s, y, hint, true);
+                sleeve.split[row] = gap >= 0 ? gap : hint;
+                if (gap < 0) continue;
+                if (lastGap >= 0 && row - lastGap < BodyRows * .04f)
+                    for (int j = lastGap + 1; j < row; j++)
+                        sleeve.split[j] = Mathf.Lerp(sleeve.split[lastGap], gap, Mathf.InverseLerp(lastGap, row, j));
+                lastGap = row;
             }
-            else if (y > wrist)
+            float anchor = Mathf.Clamp(pins.Radius(s, Pin.Shoulder) - .045f, .065f, .95f);
+            int start = Mathf.Max(first, lastGap, Mathf.RoundToInt((shoulder - .13f) * BodyRows));
+            int top = end;
+            if (mask == front)
             {
-                float t = Mathf.InverseLerp(wrist, elbow, y);
-                hint = Mathf.Lerp(pins.Radius(s, Pin.Wrist) - .12f, pins.Radius(s, Pin.Elbow) - .225f, t);
+                while (top < (shoulder + .045f) * BodyRows && front.Range(s, top / (float)BodyRows).y > anchor * .75f)
+                    ++top;
             }
-            else hint = Mathf.Min(pins.Radius(s, Pin.Wrist), pins.Radius(s, Pin.Tip)) - .13f;
+            else top = Mathf.RoundToInt(Arm(front, s).top * BodyRows);
+            sleeve.top = top / (float)BodyRows;
+            // Taper the cut towards the collar so a raised clavicle can pull
+            // from a wider patch of fabric without opening a slit in the chest.
+            for (int j = start + 1; j <= top; ++j)
+            {
+                float t = Mathf.InverseLerp(start, end, j);
+                float collar = Mathf.SmoothStep(1f, .75f, Mathf.InverseLerp(rig.Join(s) * BodyRows, top, j));
+                sleeve.split[j] = Mathf.SmoothStep(sleeve.split[start], anchor, t) * collar;
+            }
+            return sleeve;
+        }
+
+        float Cut(StandeeMask mask, int s, float y)
+        {
+            var sleeve = Arm(mask, s);
+            if (y >= sleeve.top || y < pins.Y(s, Pin.Tip)) return 1;
+            if (y >= pins.Y(s, Pin.Wrist))
+                return Mathf.Clamp(sleeve.split[Mathf.RoundToInt(y * BodyRows)], .025f, 1);
+            float hint = Mathf.Min(pins.Radius(s, Pin.Wrist), pins.Radius(s, Pin.Tip)) - .13f;
             float gap = mask.Gap(s, y, hint);
             if (gap >= 0) return gap;
             float outer = mask.Range(s, y).y;
-            if (y < wrist && outer < hint + .01f) return 1;
-            return Mathf.Lerp(Mathf.Clamp(hint, .065f, Mathf.Max(.065f, outer - .02f)),
-                outer, Mathf.InverseLerp(shoulder, shoulder + .02f, y));
+            if (outer < hint + .01f) return 1;
+            return Mathf.Clamp(hint, .065f, Mathf.Max(.065f, outer - .02f));
         }
 
         // x spans are in [-1,1]. Front art faces +Z, so its U coordinate decreases with X.
-        Vector2 Span(StandeeMask mask, int side, float y, bool arm, bool hand, out Vector2 face)
+        Vector2 Span(StandeeMask mask, int side, float y, bool arm, bool hand)
         {
-            // The printed faces meet at the same UV within the transparent gap. The
-            // opaque rim must stay on the actual silhouette, never across the gap.
             if (side == 0)
             {
                 float left = Cut(mask, -1, y), right = Cut(mask, 1, y);
-                var edge = new Vector2(-mask.Range(-1, y, 0, left).y, mask.Range(1, y, 0, right).y);
-                face = new Vector2(left < 1 ? -left : edge.x, right < 1 ? right : edge.y);
-                return edge;
+                return new Vector2(-mask.Range(-1, y, 0, left).y, mask.Range(1, y, 0, right).y);
             }
             float split = Cut(mask, side, y);
-            Vector2 span = arm ? mask.Range(side, y, split, 1) : mask.Range(side, y, 0, split);
-            face = span;
+            float from = !arm && y > pins.Y(side, Pin.Knee) ? mask.Inseam(side, y) : 0;
+            Vector2 span = arm ? mask.Range(side, y, split, 1) : mask.Range(side, y, from, split);
             if (span.x >= span.y)
             {
                 float mid = arm ? pins.Radius(side, y < pins.Y(side, Pin.Wrist) ? Pin.Tip : Pin.Shoulder)
                     : pins.Radius(side, Pin.Ankle);
-                face = span = new Vector2(mid - .001f, mid + .001f);
-            }
-            else if (!hand && split < 1)
-            {
-                if (arm) face.x = split;
-                else face.y = split;
+                span = new Vector2(mid - .001f, mid + .001f);
+                if (arm && !hand && y >= pins.Y(side, Pin.Shoulder))
+                    span = Vector2.one * mask.Range(side, y).y;
             }
             if (side > 0) return span;
-            face = new Vector2(-face.y, -face.x);
             return new Vector2(-span.y, -span.x);
         }
 
@@ -136,10 +181,9 @@ namespace VccMcp.Editor
             var mask = swap ? rear : front;
             // Sample both sides of a shared seam at exactly the same heights. Local
             // subdivision per strip left triangular holes where a sleeve touches the body.
-            int rows = hand ? Mathf.Clamp(mask.Rows, 800, Mathf.FloorToInt((AtlasHeight - 3) / (top - bottom))) : 800;
+            int rows = hand ? Mathf.Clamp(mask.Rows, BodyRows, Mathf.FloorToInt((AtlasHeight - 3) / (top - bottom))) : BodyRows;
             int first = Mathf.FloorToInt(rows * bottom);
             int count = Mathf.CeilToInt(rows * top) - first;
-            Vector2 previous = default;
             int start = vertices.Count;
             int stripe = nextStripe;
             nextStripe += 2 * Stripe;
@@ -150,11 +194,31 @@ namespace VccMcp.Editor
             for (int i = 0; i <= count; ++i)
             {
                 float y = i == 0 ? bottom : i == count ? top : (float)(first + i) / rows;
-                var edge = Span(mask, s, y, arm, hand, out var f);
-                // Keep the same X across the plate so mismatched drawings do not stretch the back UVs.
-                PaintRim(stripe, i, edge, y, swap);
-                PaintRim(stripe + Stripe, i, new Vector2(edge.y, edge.x), y, swap);
-                var w = s == 0 ? rig.Torso(y) : arm ? rig.Arm(s, y, hand) : rig.Leg(s, y);
+                // The drawings may have different armpits. Stretch their printed
+                // contours onto one plate rather than sampling clear background.
+                var a = Span(mask, s, y, arm, hand);
+                var b = Span(swap ? front : rear, s, y, arm, hand);
+                float release = Mathf.Clamp01((inseam - y) / .024f);
+                if (s == 0)
+                {
+                    // Preserve the original head and hair artwork above the shoulders.
+                    float high = Mathf.Max(Arm(front, -1).top, Arm(front, 1).top);
+                    b = Vector2.Lerp(b, a, Mathf.InverseLerp(high, high + .015f, y));
+                }
+                var f = a;
+                int inside = s > 0 ? 0 : 1;
+                if (!arm && s != 0) f[inside] *= Mathf.SmoothStep(0, 1, release);
+                if (arm && !hand && y >= rig.Join(s))
+                {
+                    // Match the torso edge exactly. Even a transparent source gap
+                    // must not break the shoulder when the upper arm rotates.
+                    f[inside] = Span(front, 0, y, false, false)[1-inside];
+                }
+                PaintRim(stripe, i, a, y, swap);
+                PaintRim(stripe + Stripe, i, new Vector2(a.y, a.x), y, swap);
+                var w = s == 0 ? rig.Torso(y) : arm ? rig.Arm(s, y, hand, false, top) : rig.Leg(s, y);
+                var inner = arm ? rig.Arm(s, y, hand, true, top) :
+                    s != 0 && release < 1 ? rig.Hem(s, y, release) : w;
                 int at = vertices.Count;
                 void Vertex(float x, float z, float u, Rect rect)
                 {
@@ -163,20 +227,17 @@ namespace VccMcp.Editor
                     uv.Add(new Vector2(rect.x + rect.width * u, rect.y + rect.height * y));
                     // A skirt or coat can cross the hip split. Share its centre seam
                     // until the source alpha separates the legs, even when they move apart.
-                    weights.Add(s != 0 && !arm && Mathf.Abs(x) < .001f && y > pins.Y(s, Pin.Knee)
-                        ? rig.Hem(y) : w);
+                    weights.Add(x == f[inside] ? inner : w);
                 }
                 float u = swap ? .5f : -.5f;
-                Vertex(f.x, depth, .5f + u * f.x, swap ? rearUV : frontUV);
-                Vertex(f.y, depth, .5f + u * f.y, swap ? rearUV : frontUV);
-                Vertex(f.x, -depth, .5f - u * f.x, swap ? frontUV : rearUV);
-                Vertex(f.y, -depth, .5f - u * f.y, swap ? frontUV : rearUV);
+                Vertex(f.x, depth, .5f + u * a.x, swap ? rearUV : frontUV);
+                Vertex(f.y, depth, .5f + u * a.y, swap ? rearUV : frontUV);
+                Vertex(f.x, -depth, .5f - u * b.x, swap ? frontUV : rearUV);
+                Vertex(f.y, -depth, .5f - u * b.y, swap ? frontUV : rearUV);
                 // Duplicate the four vertices for independent edge UVs and flat face normals.
                 for (int j = 0; j < 4; j++)
                 {
-                    var point = vertices[at + j];
-                    if (!hand) point.x = edge[j % 2] * rig.Width * .5f;
-                    vertices.Add(point);
+                    vertices.Add(vertices[at + j]);
                     weights.Add(weights[at + j]);
                     int x = stripe + (j % 2) * Stripe + (j >= 2 ? Stripe - 1 : 0);
                     uv.Add(new Vector2((x + .5f) / AtlasWidth, (i + .5f) / AtlasHeight));
@@ -185,20 +246,35 @@ namespace VccMcp.Editor
                 {
                     Quad(faces, at-8, at-7, at+1, at);
                     Quad(faces, at-5, at-6, at+2, at+3);
-                    // The outside contour can jump from one fingertip to the next.
-                    // Never stretch an opaque wall across the transparent gap.
-                    float limit = 6 * rig.Height * (top - bottom) / (count * rig.Width);
-                    if (!hand || Mathf.Abs(f.x - previous.x) <= limit)
-                        Quad(edges, at-2, at-4, at+4, at+6);
-                    if (!hand || Mathf.Abs(f.y - previous.y) <= limit)
-                        Quad(edges, at-3, at-1, at+7, at+5);
+                    // Keep the side wall continuous across fingertip steps.
+                    // Missing rows are visible when the hand turns edge-on.
+                    Quad(edges, at-2, at-4, at+4, at+6);
+                    Quad(edges, at-3, at-1, at+7, at+5);
                 }
-                previous = f;
             }
             int end = vertices.Count - 4;
             start += 4;
-            Quad(edges, start+2, start+3, start+1, start);
-            Quad(edges, end, end+1, end+3, end+2);
+            if (!arm || hand) Quad(edges, start+2, start+3, start+1, start);
+            if (!hand) Quad(edges, end, end+1, end+3, end+2);
+        }
+
+        // The hand stays a single angled plate. Twist the last rows of fabric to
+        // meet it, including the two rim strips. Shared weights close the cuff
+        // even when hand tracking rotates the wrist independently of the elbow.
+        void JoinCuff(int cuff, int hand)
+        {
+            float wrist = vertices[hand].y;
+            float band = rig.Height * .012f;
+            for (int row = cuff; row < vertices.Count && vertices[row].y < wrist + band; row += 8)
+            {
+                float dy = vertices[row].y - wrist;
+                float t = Mathf.SmoothStep(0, 1, dy / band);
+                for (int j = 0; j < 8; j++)
+                {
+                    vertices[row+j] = Vector3.Lerp(vertices[hand+j] + Vector3.up * dy, vertices[row+j], t);
+                    if (row == cuff) weights[row+j] = weights[hand+j];
+                }
+            }
         }
 
         internal void Create(GameObject root, string folder, Material art)
@@ -207,8 +283,10 @@ namespace VccMcp.Editor
             foreach (int s in StandeeLayout.Sides)
             {
                 Strip(s, 0, pins.Seat);
-                Strip(s, pins.Y(s, Pin.Wrist), pins.Y(s, Pin.Shoulder) + .02f, true);
                 Strip(s, pins.Y(s, Pin.Tip), pins.Y(s, Pin.Wrist), true, true);
+                int cuff = vertices.Count;
+                Strip(s, pins.Y(s, Pin.Wrist), Arm(front, s).top, true);
+                JoinCuff(cuff, cuff - 8);
             }
             var mesh = new Mesh { name = StandeeTools.RiggedMesh };
             mesh.SetVertices(vertices);

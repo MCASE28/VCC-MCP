@@ -12,7 +12,7 @@
 2. 기본 ZIP을 `Packages/io.github.mcase28.vcc-mcp/`에 풉니다. `tests/StandeeSmoke.cs`와 `tests/RigSmoke.cs`를 함께 `Assets/Editor/`로 복사합니다. 패키지의 `Samples~/Navi/sheet.png`를 `Assets/Inputs/Navi.png`로 복사합니다. 이 시트는 회귀 테스트용입니다. 제어판은 샘플을 가져오지 않습니다.
 3. Unity 실행 인자로 `-batchmode -quit -projectPath <프로젝트> -executeMethod StandeeSmoke.Run -logFile <로그>`를 전달합니다. Unity 렌더에는 그래픽 장치가 필요합니다.
 4. 로그에서 `[RigSmoke] PASS`, `[StandeeSmoke] PASS`와 종료 코드 0을 확인합니다. 서버의 실제 HTTP 초기화와 가이드, 2D와 3D 도구 각 4개 노출, 잘못된 입력 및 월드 도구 거부, 원화 두 입력 방식, 고정형 생성과 내보내기, 관절형의 3D 변환 거부를 검사합니다.
-5. `RigSmoke`는 SDK의 `AnalyzeIK`와 `proxy_idle`, `proxy_stand_point`, `proxy_sit`을 사용합니다. 본과 가중치, 손등 방향, 관절 보정, 팔 뻗기, 무릎 굽힘, 앉은 뒤 서 있는 자세로 복귀, 대기 흔들림과 이동·착석 시 중단을 확인합니다. SDK에서 내부 함수나 샘플 위치가 바뀌면 테스트 경로를 확인하세요.
+5. `RigSmoke`는 SDK의 `AnalyzeIK`와 `proxy_idle`, `proxy_tpose`, `proxy_walk_forward`, `proxy_run_forward`, `proxy_stand_point`, `proxy_sit`을 사용합니다. 단일 프레임인 SDK 자세와 별개로, 미리보기의 T 포즈·좌우 어깨 단독 회전·걷기·뛰기·양손 각각 집기·앉기와 복귀를 33개 시점씩 검사합니다. `BakeMesh`로 변형된 접합점 사이가 0.1 mm 이상 벌어지거나 보폭, 손과 큐브 접촉, 무릎 굽힘, 시작 자세 복귀 조건이 깨지면 실패합니다. 원화의 투명 영역은 [관절이 벌어질 때의 작업 기준](../README.md#관절이-벌어질-때의-작업-기준)에 따라 앞뒤와 옆에서 별도로 확인합니다. SDK에서 내부 함수나 샘플 위치가 바뀌면 테스트 경로를 확인하세요.
 6. 프로젝트 루트의 `hands.png`는 왼쪽부터 35°·45°·55°이며 위는 정면, 아래는 측면입니다. `rig-preview.png`에서는 앞·사선·옆·뒤와 손 확대, 대기·팔 뻗기·착석을 확인합니다. `hands-default.png`는 기본값에서 양손과 측면 손등을 확대해 보여줍니다. `preview.png`와 `Navi.unitypackage`는 고정형 결과입니다.
 7. 에디터 종료 후 같은 테스트 프로젝트에서 `-executeMethod RigSmoke.Reload`를 실행합니다. `rig-test.json`에 기록된 프리팹을 새 세션에서 불러와 자세와 애니메이션을 다시 검사하고 `[RigSmoke] Reopened prefab PASS`를 확인합니다.
 

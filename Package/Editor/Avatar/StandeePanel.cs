@@ -25,6 +25,7 @@ namespace VccMcp.Editor
         internal void Draw()
         {
             EditorGUILayout.LabelField("PC용 2D 양면 등신대", EditorStyles.boldLabel);
+            if (GUILayout.Button("등신대 자세 테스트")) StandeePoseWindow.Open();
             flat = GUILayout.Toolbar(flat ? 1 : 0, new[] { "관절형 · 팔과 다리", "고정형 · 평면" }) == 1;
             EditorGUILayout.HelpBox("배경이 투명한 전신 PNG를 사용하세요. 관절형은 양팔을 내리고 손과 몸통이 떨어진 정면·뒷면 원화가 적합합니다.", MessageType.Info);
             EditorGUI.BeginChangeCheck();

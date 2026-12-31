@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
@@ -26,7 +27,11 @@ namespace VccMcp.Editor
             " and check the estimated joints on the trimmed front view before calling " + BuildTool + ". " +
             "By default create a thin articulated PC standee, optional joint overrides, single-piece hands angled outward (handAngle defaults to 45 degrees, 0 front to 90 side). " +
             "Use rigged=false only for the original flat board. New assets only. " +
-            "Validate the returned prefab path with " + ValidateTool + ". No scene save, upload or login.";
+            "Validate the returned prefab path with " + ValidateTool + ". Check seams.connected on articulated rigs. " +
+            "Keep shoulders, cuffs and joined hems connected even if the artwork needs to stretch locally. Keep intentional limb gaps. " +
+            "Test T-pose, walk, run, pickup with both hands, and sit/stand in the isolated standee preview. " +
+            "Also raise each clavicle separately through 0-90 degrees. Inspect intermediate poses from the front, rear and side. If a joint opens, adjust the pins and rebuild separately. " +
+            "A mesh check cannot prove alpha coverage or in-client IK. No scene save, upload or login.";
         static readonly object sheet = new { type = "string", description = "Side by side sheet under Assets/" };
         static readonly object front = new { type = "string", description = "Front PNG under Assets/" };
         static readonly object back = new { type = "string", description = "Back PNG under Assets/" };
@@ -51,7 +56,7 @@ namespace VccMcp.Editor
                         description = "Which artwork to show on the outward side of both hands" },
                     joints = new { type = "object", description = "Optional overrides of inspect.joints: e.g. rightWrist=[0.1,0.52]. Avatar right is image left." },
                     place = new { type = "boolean", @default = false } }, "name"),
-            Tool(ValidateTool, "Check generated prefab components, geometry and texture. Not an SDK build.",
+            Tool(ValidateTool, "Check prefab components, geometry, textures and matching shoulder/cuff seams and continuous side walls. Inspect raised arms and moving poses separately.",
                 new { prefab = new { type = "string" } }, "prefab")
         };
 
@@ -172,11 +177,71 @@ namespace VccMcp.Editor
                 }
             }
             var texture = renderer.sharedMaterials[0].mainTexture;
-            return new { rigged = true, humanoid = true, bones = bones.Length, handDegrees = Math.Round(angle.Value, 2), fingerBones = 0,
+            var seams = CheckSeams(mesh, positions, weights, id("LeftHand"), id("RightHand"));
+            return new { rigged = true, humanoid = true, bones = bones.Length, seams, handDegrees = Math.Round(angle.Value, 2), fingerBones = 0,
                 thickness = depth, handThickness = handDepth, height = mesh.bounds.size.y, eyeMeters = descriptor.ViewPosition.y,
                 hipMeters = renderer.rootBone.localPosition.y, triangles = mesh.triangles.Length / 3,
                 texture = new[] { texture.width, texture.height }, idle = descriptor.customizeAnimationLayers,
-                scope = "Prefab checks. Test reach, seating and standing up in VRChat on PC." };
+                scope = "Prefab checks only. Review T-pose, walk, run, pickup and sit. Verify VRChat IK on PC." };
+        }
+
+        // A missing rim triangle is hard to see until a plate turns edge-on.
+        // Check both side walls for each pair of rows joined by a printed face.
+        static bool HasSideWalls(Mesh mesh)
+        {
+            if (mesh.vertexCount % 8 != 0 || mesh.subMeshCount != 2) return false;
+            var triangles = new int[mesh.vertexCount / 4];
+            var rim = mesh.GetTriangles(1);
+            for (int i = 0; i < rim.Length; i += 3)
+            {
+                int row = rim[i] / 8;
+                if (row == rim[i + 1] / 8 && row == rim[i + 2] / 8) continue; // end cap
+                row = Math.Min(row, Math.Min(rim[i + 1], rim[i + 2]) / 8);
+                ++triangles[2 * row + rim[i] % 2];
+            }
+            var faces = mesh.GetTriangles(0);
+            for (int i = 0; i < faces.Length; i += 3)
+            {
+                int row = Math.Min(faces[i], Math.Min(faces[i + 1], faces[i + 2])) / 8;
+                if (triangles[2 * row] != 2 || triangles[2 * row + 1] != 2) return false;
+            }
+            return faces.Length > 0;
+        }
+
+        // Each board row contains four printed corners and four rim duplicates.
+        // Two pieces that touch at rest can still separate under IK. Compare
+        // their skin weights as well as their positions, on both printed faces.
+        static object CheckSeams(Mesh mesh, Vector3[] points, BoneWeight[] weights, int leftHand, int rightHand)
+        {
+            bool Match(int i, int j) =>
+                points[i].Equals(points[j]) && weights[i].Equals(weights[j]);
+            var torso = new Dictionary<float, int>();
+            int row = 0;
+            for (; row + 7 < points.Length && (row == 0 || points[row].y >= points[row - 8].y); row += 8)
+                torso[points[row].y] = row;
+            int left = 0, right = 0, l = 0, r = 0;
+            bool lc = false, rc = false;
+            for (; row + 7 < points.Length; row += 8)
+            {
+                int hand = weights[row].boneIndex0;
+                if ((hand == leftHand || hand == rightHand) && row + 8 < points.Length &&
+                    weights[row + 8].boneIndex0 != hand && Match(row, row - 8) &&
+                    Match(row + 1, row - 7) && Match(row + 2, row - 6) && Match(row + 3, row - 5))
+                {
+                    if (hand == leftHand) lc = true;
+                    else rc = true;
+                }
+                bool found = torso.TryGetValue(points[row].y, out var body);
+                l = found && Match(row + 1, body) && Match(row + 3, body + 2) ? l + 1 : 0;
+                r = found && Match(row, body + 1) && Match(row + 2, body + 3) ? r + 1 : 0;
+                left = Math.Max(left, l);
+                right = Math.Max(right, r);
+            }
+            bool sideWalls = HasSideWalls(mesh);
+            bool connected = left >= 2 && right >= 2 && lc && rc && sideWalls;
+            return new { connected, sideWalls, leftShoulderRows = left, rightShoulderRows = right, leftCuff = lc, rightCuff = rc,
+                note = connected ? "Matching skin seams. Inspect artwork in motion."
+                    : "Unverified seam or older board. Check pins and build a separate comparison prefab." };
         }
     }
 }

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -123,7 +125,8 @@ internal static class RigSmoke
         string path = (string)result["prefab"];
         var report = Call("2davatar_validate", new {prefab = path});
         Verify((bool)report["humanoid"] && (int)report["bones"] == 19 && (int)report["fingerBones"] == 0 &&
-            (bool)report["idle"] && Mathf.Abs((float)report["handDegrees"]-45f) < .02f, "Rig report");
+            (bool)report["idle"] && Mathf.Abs((float)report["handDegrees"]-45f) < .02f &&
+            (bool)report["seams"]["connected"] && (bool)report["seams"]["sideWalls"], "Rig report");
         Call("3davatar_export", new {prefab = path, author = "Fixture", target = "both"}, true);
         CheckPose(path, (float)report["height"], (float)inspection["joints"]["leftWrist"][1]);
         File.WriteAllText("rig-test.json", new JObject {["path"] = path, ["height"] = report["height"],
@@ -143,9 +146,135 @@ internal static class RigSmoke
         Debug.Log("[RigSmoke] Reopened prefab PASS");
     }
 
+    // Validate a negative case on a private mesh copy, without changing assets.
+    static void CheckWalls(Mesh source)
+    {
+        var check = Type.GetType("VccMcp.Editor.StandeeTools, VccMcp.Avatar.Editor", true)
+            .GetMethod("HasSideWalls", BindingFlags.Static | BindingFlags.NonPublic);
+        bool Closed(Mesh m) => (bool)check.Invoke(null, new object[] { m });
+        Verify(Closed(source), "Incomplete side wall");
+        var broken = Object.Instantiate(source);
+        try
+        {
+            broken.SetTriangles(source.GetTriangles(1).Skip(3).ToArray(), 1);
+            Verify(!Closed(broken), "Missing side triangle went undetected");
+        }
+        finally { Object.DestroyImmediate(broken); }
+    }
+
+    // The SDK proxy assets include single-frame poses. Exercise full cycles
+    // separately, including both grip directions and all intermediate samples.
+    internal static void CheckCycles(GameObject prefab)
+    {
+        Verify(Application.isBatchMode, "Disposable batch project only");
+        var go = Object.Instantiate(prefab);
+        var frame = new Mesh();
+        try
+        {
+            var skin = go.GetComponentInChildren<SkinnedMeshRenderer>();
+            var animator = go.GetComponent<Animator>();
+            Vector3 P(Bone b) => animator.GetBoneTransform(b).position;
+            var mesh = skin.sharedMesh;
+            CheckWalls(mesh);
+            var p = mesh.vertices;
+            var weights = mesh.boneWeights;
+            float h = mesh.bounds.size.y;
+            var seen = new Dictionary<(Vector3, BoneWeight), int>();
+            var pairs = new List<(int a, int b)>();
+            // Exclude the duplicated rim corners and same-row caps.
+            for (int i = 0; i < p.Length; ++i)
+            {
+                if (i % 8 >= 4) continue;
+                var key = (p[i], weights[i]);
+                if (seen.TryGetValue(key, out int other) && i / 8 != other / 8)
+                    pairs.Add((i, other));
+                else seen[key] = i;
+            }
+            Verify(pairs.Count >= 16, "Missing shared edges");
+            var type = Type.GetType("VccMcp.Editor.StandeeMotion, VccMcp.Avatar.Editor", true);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var motion = Activator.CreateInstance(type, flags, null, new object[] { go }, null);
+            var sample = type.GetMethod("Sample", flags);
+            var raise = type.GetMethod("RaiseShoulder", flags);
+            var poseType = sample.GetParameters()[0].ParameterType;
+            var verts = new List<Vector3>(p.Length);
+            float worst = 0;
+            float hip = P(Bone.Hips).y;
+            int count = 0;
+            foreach (string test in new[] { "T", "ShoulderLeft", "ShoulderRight", "Walk", "Run", "Pickup", "PickupLeft", "Sit" })
+            {
+                bool left = test.EndsWith("Left");
+                bool shoulder = test.StartsWith("Shoulder");
+                object pose = Enum.Parse(poseType, shoulder ? "T" : left ? "Pickup" : test);
+                float forward = 0, backward = 0, maxLift = 0;
+                Vector3[] start = null;
+                for (int i = 0; i <= 32; ++i)
+                {
+                    if (shoulder)
+                    {
+                        // Rotating the clavicle in the editor moves the shoulder
+                        // pivot too. This is a separate case from a Humanoid T.
+                        float angle = 90f * Mathf.Min(i, 32 - i) / 16;
+                        raise.Invoke(motion, new object[] { left, angle });
+                        var joint = animator.GetBoneTransform(left ? Bone.LeftShoulder : Bone.RightShoulder);
+                        var expected = Quaternion.Euler(0, 0, left ? -angle : angle);
+                        Verify(Quaternion.Angle(joint.localRotation, expected) < .1f, "Shoulder rotation");
+                    }
+                    else sample.Invoke(motion, new[] { pose, (object)(i / 32f), left });
+                    skin.BakeMesh(frame);
+                    frame.GetVertices(verts);
+                    Verify(verts.Count == p.Length && frame.bounds.size.sqrMagnitude < 9 * h * h, test + " invalid geometry");
+                    foreach (var pair in pairs)
+                        worst = Mathf.Max(worst, Vector3.Distance(verts[pair.a], verts[pair.b]));
+                    if (i == 0) start = verts.ToArray();
+                    if (i == 32)
+                        for (int j = 0; j < p.Length; ++j)
+                            Verify((verts[j] - start[j]).sqrMagnitude < 1e-8f, "Cycle does not return to start");
+                    var foot = P(Bone.RightFoot) - P(Bone.LeftFoot);
+                    forward = Mathf.Max(forward, foot.z);
+                    backward = Mathf.Min(backward, foot.z);
+                    maxLift = Mathf.Max(maxLift, Mathf.Abs(foot.y));
+                    if (i == 16 && test == "T")
+                        foreach (bool right in new[] { false, true })
+                        {
+                            var span = P(right ? Bone.RightHand : Bone.LeftHand) - P(right ? Bone.RightUpperArm : Bone.LeftUpperArm);
+                            Verify(Mathf.Abs(span.y) < .001f && Mathf.Abs(span.x) > .13f * h, "T-pose");
+                        }
+                    if (test.StartsWith("Pickup"))
+                    {
+                        bool held = (bool)type.GetProperty("Held", flags).GetValue(motion);
+                        Verify(held == (i >= 9 && i <= 23), "Grip timing");
+                        if (held)
+                        {
+                            var palm = (Vector3)type.GetProperty("Palm", flags).GetValue(motion);
+                            var target = (Vector3)type.GetProperty("Target", flags).GetValue(motion);
+                            float size = (float)type.GetProperty("PropSize", flags).GetValue(motion);
+                            Verify(Mathf.Abs(Vector3.Distance(palm, target) - size * .5f) < .0001f &&
+                                palm.z > .08f * h && (left ? palm.x < 0 : palm.x > 0), "Grip contact");
+                        }
+                    }
+                    if (test == "Sit" && i == 16)
+                    {
+                        var thigh = P(Bone.LeftUpperLeg);
+                        var knee = P(Bone.LeftLowerLeg);
+                        float bend = Vector3.Angle(knee - thigh, P(Bone.LeftFoot) - knee);
+                        Verify(bend > 65 && bend < 115 && hip - P(Bone.Hips).y > .13f * h, "Seated posture");
+                    }
+                    count++;
+                }
+                if (test == "Walk" || test == "Run")
+                    Verify(forward > .1f * h && backward < -.1f * h && maxLift > (test == "Walk" ? .035f : .10f) * h, "Stride");
+            }
+            Verify(worst < .0001f, "Detached joint");
+            Debug.Log($"[RigSmoke] {prefab.name} T/shoulder/walk/run/left+right pickup/sit PASS {count} samples, {pairs.Count} seam pairs, max gap {1000*worst:F4} mm");
+        }
+        finally { Object.DestroyImmediate(frame); Object.DestroyImmediate(go); }
+    }
+
     static void CheckPose(string path, float height, float wristY)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        CheckCycles(prefab);
         var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         try
         {
@@ -280,7 +409,9 @@ internal static class RigSmoke
                                 "Seated legs or hips did not bend");
                             Verify(bounds.max.y < 1.42f, "Mesh did not follow seated skeleton");
                         }
-                        if (index < 0)
+                        if (action == "tpose")
+                            Verify(Mathf.Abs(hand.y - T(Bone.RightUpperArm).position.y) < .06f, "SDK T-pose");
+                        if (index == -1)
                         {
                             Verify(Vector3.Distance(neutralHip, hip) < .001f && Vector3.Distance(neutralFoot,ankle) < .001f &&
                                 Vector3.Distance(neutralHand,hand) < .001f, "Did not recover from seated pose");
@@ -318,6 +449,9 @@ internal static class RigSmoke
                         main.Destroy();
                     }
                     Motion("idle",.25f,5,0);
+                    Motion("tpose",0,-2,0);
+                    Motion("walk_forward",0,-2,0);
+                    Motion("run_forward",0,-2,0);
                     Motion("stand_point",.5f,6,60);
                     Motion("sit",.5f,7,65);
                     Motion("idle",.25f,-1,0);

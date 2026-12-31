@@ -82,6 +82,8 @@ public static class StandeeSmoke
             Require(guide == (string)init["result"]["instructions"], "Guide differs from instructions");
             Require(guide.Contains("com.vrchat.avatars") && guide.Contains("2davatar_*") &&
                 guide.Contains("stop before editing") && !guide.Contains("world_"), "Wrong SDK instructions");
+            Require(guide.Contains("seams.connected") && guide.Contains("T-pose") && guide.Contains("stretch"),
+                "Missing standee joint inspection instructions");
             var expected = new[] { "2davatar_status", "2davatar_inspect", "2davatar_build", "2davatar_validate",
                 "3davatar_status", "3davatar_inspect", "3davatar_export", "3davatar_validate" };
             var names = Request("tools/list")["result"]["tools"].Select(t => (string)t["name"]).ToArray();

@@ -121,28 +121,53 @@ namespace VccMcp.Editor
             return Mix("Neck", "Head", (dy - .035f) / .021f);
         }
 
-        internal BoneWeight Arm(int s, float y, bool hand)
+        internal float Join(int s) => layout.Y(s, Pin.Shoulder) -
+            Mathf.Min(.013f, (layout.Y(s, Pin.Shoulder) - layout.Y(s, Pin.Elbow)) * .16f);
+
+        // Along the collar the sleeve and the torso must deform identically.
+        // Fade the outer contour into the upper arm sooner than the armpit.
+        internal BoneWeight Arm(int s, float y, bool hand, bool inner, float cap)
         {
             string side = Side(s);
             if (hand) return Mix(side + "Hand", side + "Hand", 0);
             float elbow = layout.Y(s, Pin.Elbow);
+            float shoulder = layout.Y(s, Pin.Shoulder);
+            float falloff = Mathf.Min(.052f, (shoulder - elbow) * .47f);
+            if (y > shoulder - falloff)
+            {
+                float t = Mathf.InverseLerp(shoulder - falloff * .5f, cap, y);
+                float amount = inner
+                    ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Join(s), shoulder - falloff, y))
+                    : 1 - t * t;
+                return Third(Torso(y), side + "UpperArm", amount);
+            }
             return Mix(side + "UpperArm", side + "LowerArm", (elbow + .016f - y) / .032f);
         }
 
-        internal BoneWeight Hem(float y)
+        BoneWeight Third(BoneWeight w, string bone, float amount)
         {
-            float t = Mathf.SmoothStep(0, 1, (layout.Seat - y) / .02f);
-            var w = Mix("LeftUpperLeg", "RightUpperLeg", .5f);
-            w.weight0 *= t;
-            w.weight1 *= t;
-            w.boneIndex2 = ids["Hips"];
-            w.weight2 = 1 - t;
-            if (w.weight2 > w.weight0)
+            if (amount <= 0) return w;
+            w.weight0 *= 1 - amount;
+            w.weight1 *= 1 - amount;
+            w.boneIndex2 = ids[bone];
+            w.weight2 = amount;
+            if (w.weight2 > w.weight1)
             {
-                (w.boneIndex0, w.boneIndex2) = (w.boneIndex2, w.boneIndex0);
-                (w.weight0, w.weight2) = (w.weight2, w.weight0);
+                (w.boneIndex1, w.boneIndex2) = (w.boneIndex2, w.boneIndex1);
+                (w.weight1, w.weight2) = (w.weight2, w.weight1);
+            }
+            if (w.weight1 > w.weight0)
+            {
+                (w.boneIndex0, w.boneIndex1) = (w.boneIndex1, w.boneIndex0);
+                (w.weight0, w.weight1) = (w.weight1, w.weight0);
             }
             return w;
+        }
+
+        internal BoneWeight Hem(int s, float y, float release)
+        {
+            var w = Mix("LeftUpperLeg", "RightUpperLeg", .5f + .5f * s * release);
+            return Third(w, "Hips", 1 - Mathf.SmoothStep(0, 1, (layout.Seat - y) / .02f));
         }
 
         internal BoneWeight Leg(int s, float y)
