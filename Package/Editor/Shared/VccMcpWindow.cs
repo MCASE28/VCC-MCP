@@ -49,14 +49,16 @@ namespace VccMcp.Editor
             using (new EditorGUILayout.VerticalScope(GUILayout.ExpandHeight(true)))
             {
                 EditorGUILayout.Space(10);
-                using (new EditorGUILayout.HorizontalScope())
+                var tools = McpServer.Tools;
+                var extra = tools.CreationTabs;
+                int selected = Mathf.Clamp(page, 0, tools.Tabs.Length + extra.Length - 1);
+                TabRow(tools.Tabs, 0, ref selected);
+                if (extra.Length > 0)
                 {
-                    GUILayout.Space(12);
-                    var tabs = McpServer.Tools.Tabs;
-                    int selected = GUILayout.Toolbar(Mathf.Clamp(page, 0, tabs.Length - 1), tabs, GUILayout.Height(26));
-                    if (page != selected) { page = selected; notice = null; scroll = Vector2.zero; }
-                    GUILayout.Space(12);
+                    EditorGUILayout.Space(3);
+                    TabRow(extra, tools.Tabs.Length, ref selected);
                 }
+                if (page != selected) { page = selected; notice = null; scroll = Vector2.zero; }
                 using (var view = new EditorGUILayout.ScrollViewScope(scroll))
                 {
                     scroll = view.scrollPosition;
@@ -67,8 +69,9 @@ namespace VccMcp.Editor
                         {
                             EditorGUILayout.Space(10);
                             if (page == 0) Server();
-                            else if (page == 1) Agents();
-                            else McpServer.Tools.DrawPanel(page);
+                            if (page == (extra.Length > 0 ? 1 : 0)) Sessions();
+                            if (page == 1) Agents();
+                            if (page >= tools.Tabs.Length) tools.DrawPanel(page - tools.Tabs.Length);
                             if (!string.IsNullOrEmpty(notice))
                                 EditorGUILayout.HelpBox(notice, failed ? MessageType.Error : MessageType.Info);
                             EditorGUILayout.Space(12);
@@ -77,6 +80,16 @@ namespace VccMcp.Editor
                     }
                 }
             }
+        }
+
+        static void TabRow(string[] labels, int offset, ref int selected)
+        {
+            using var row = new EditorGUILayout.HorizontalScope();
+            GUILayout.Space(12);
+            int index = selected - offset;
+            int next = GUILayout.Toolbar(index >= 0 && index < labels.Length ? index : -1, labels, GUILayout.Height(26));
+            if (next >= 0) selected = offset + next;
+            GUILayout.Space(12);
         }
 
         void Server()
@@ -129,10 +142,14 @@ namespace VccMcp.Editor
                     Run(McpServer.Rotate, "새 키를 발급했습니다. 서버를 시작하고 에이전트를 다시 설정하세요.");
             }
             if (!string.IsNullOrEmpty(McpServer.Error)) EditorGUILayout.HelpBox(McpServer.Error, MessageType.Error);
+        }
+
+        void Sessions()
+        {
             var sessions = McpServer.Sessions.ToArray();
             Heading($"세션  ·  {sessions.Length}");
             if (sessions.Length == 0)
-                EditorGUILayout.HelpBox("에이전트 탭에서 설정을 적용하세요. 클라이언트가 접속하면 여기에 표시됩니다.", MessageType.None);
+                EditorGUILayout.HelpBox("에이전트 자동 설정을 적용한 뒤 클라이언트가 접속하면 여기에 표시됩니다.", MessageType.None);
             foreach (var session in sessions)
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -146,7 +163,7 @@ namespace VccMcp.Editor
 
         void Agents()
         {
-            Heading("프로젝트별 자동 설정");
+            Heading("에이전트 · 프로젝트별 자동 설정");
             EditorGUILayout.HelpBox("현재 프로젝트의 설정 파일에 vcc_mcp를 추가합니다. 기존 파일은 Library/VCC-MCP에 백업합니다. 연결 키가 있으므로 설정 파일은 Git에 올리지 마세요.", MessageType.Info);
             foreach (var agent in AgentConfig.All)
             {

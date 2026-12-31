@@ -64,10 +64,15 @@ public static class StandeeSmoke
 
     public static void Run() => RunChecks(null);
 
-    internal static void RunChecks(Action conversionTest)
+    internal static void RunChecks(Action conversionTest, bool onlyExtension = false)
     {
         Require(Application.isBatchMode, "Disposable batch project only");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var profile = Server.GetProperty("Tools", Flags).GetValue(null);
+        string[] Tabs(string key) => (string[])profile.GetType().GetProperty(key,
+            BindingFlags.Instance | BindingFlags.NonPublic).GetValue(profile);
+        Require(Tabs("Tabs").SequenceEqual(new[] { "서버", "세션" }) &&
+            Tabs("CreationTabs").SequenceEqual(new[] { "2D 등신대 제작", "3D 뚜따", "3D 컨버팅" }), "Avatar control panel tabs");
         Server.GetMethod("Start", Flags).Invoke(null, null);
         try
         {
@@ -87,7 +92,8 @@ public static class StandeeSmoke
                 guide.Contains("toeLengthRatio") && guide.Contains("footDepthMeters"),
                 "Missing standee joint inspection instructions");
             var expected = new[] { "2davatar_status", "2davatar_inspect", "2davatar_build", "2davatar_validate",
-                "3davatar_status", "3davatar_inspect", "3davatar_export", "3davatar_validate" };
+                "3davatar_status", "3davatar_inspect", "3davatar_export", "3davatar_validate",
+                "3davatar_outfit_inspect", "3davatar_outfit_apply", "3davatar_outfit_validate" };
             var tools = Request("tools/list")["result"]["tools"];
             var names = tools.Select(t => (string)t["name"]).ToArray();
             var build = tools.Single(t => (string)t["name"] == "2davatar_build")["inputSchema"]["properties"];
@@ -106,6 +112,9 @@ public static class StandeeSmoke
             var conversion = Call("3davatar_status", new {});
             Require((string)conversion["target"]["statusTool"] == "3davatar_status" && conversion["converterInstalled"] != null, "Missing converter diagnostics");
             Call("3davatar_validate", new { vrm = "Assets/VSeeFace/../missing.vrm" }, true);
+            Require(conversion["outfit"]?["available"] != null, "Missing outfit diagnostics");
+            Call("3davatar_outfit_validate", new { prefab = "Assets/VCC-MCP/Outfits/../bad.prefab", outfit = "bad" }, true);
+            if (onlyExtension) { conversionTest(); return; }
             var window = Type.GetType("VccMcp.Editor.StandeePanel, VccMcp.Avatar.Editor", true);
             Require(window.GetMethod("ImportSample", Flags) == null, "The control panel must not import a sample.");
             var status = Call("2davatar_status", new {});

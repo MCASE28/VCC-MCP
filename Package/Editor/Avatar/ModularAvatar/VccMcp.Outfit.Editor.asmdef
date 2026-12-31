@@ -1,0 +1,11 @@
+{
+  "name": "VccMcp.Outfit.Editor",
+  "references": ["VccMcp.Avatar.Editor", "nadena.dev.modular-avatar.core"],
+  "includePlatforms": ["Editor"],
+  "defineConstraints": ["UNITY_2022_3", "VCC_MCP_AVATAR", "!VCC_MCP_WORLD", "VCC_MCP_MA"],
+  "versionDefines": [
+    { "name": "com.vrchat.avatars", "expression": "3.10.4", "define": "VCC_MCP_AVATAR" },
+    { "name": "com.vrchat.worlds", "expression": "", "define": "VCC_MCP_WORLD" },
+    { "name": "nadena.dev.modular-avatar", "expression": "1.12.0", "define": "VCC_MCP_MA" }
+  ]
+}

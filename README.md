@@ -1,6 +1,8 @@
 # VCC-MCP
 
-Unity 2022.3에서 VRChat 월드를 편집하거나 아바타를 제작하는 MCP 패키지입니다. Worlds 프로젝트는 월드 도구 18개, Avatars 프로젝트는 2D 양면 등신대 도구 4개와 3D VRM 변환 도구 4개를 제공합니다. 모두 같은 제어판과 `vcc_mcp` 설정을 사용합니다.
+Unity 2022.3에서 VRChat 월드를 편집하거나 아바타를 제작하는 MCP 패키지입니다. Worlds 프로젝트는 월드 도구 18개, Avatars 프로젝트는 2D 등신대 도구 4개, 3D 의상 도구 3개와 기존 3D 상태 조회·VRM 변환 도구 4개를 제공합니다. 모두 같은 제어판과 `vcc_mcp` 설정을 사용합니다.
+
+[**VCC-MCP 1.5.0**](https://github.com/MCASE28/VCC-MCP/releases/tag/v1.5.0)에서 아바타 제어판의 첫 줄은 **서버 / 세션**, 둘째 줄은 **2D 등신대 제작 / 3D 뚜따 / 3D 컨버팅**입니다. [3D 뚜따](#3d-뚜따)에서 시나노에 전용 의상을 입힌 모습을 미리 보고 별도 프리팹으로 저장할 수 있습니다.
 
 [**VCC-MCP 1.4.0**](https://github.com/MCASE28/VCC-MCP/releases/tag/v1.4.0)에서는 관절형 등신대의 발등 각도와 앞코 길이를 따로 조절할 수 있습니다. [자세 테스트](#관절이-벌어질-때의-작업-기준)에서 **발 확대**를 켜면 걷고 뛸 때 양발과 밑창을 정면·사선·측면에서 확인할 수 있습니다. 기존 프리팹에는 자동 적용되지 않습니다.
 
@@ -8,7 +10,7 @@ Unity 2022.3에서 VRChat 월드를 편집하거나 아바타를 제작하는 MC
 
 ## 로컬 ZIP으로 사용하기
 
-Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 [기본 패키지 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.4.0/io.github.mcase28.vcc-mcp-1.4.0.zip)을 풉니다. 이 폴더 바로 아래에 `package.json`이 있어야 합니다. 기존 패키지가 있다면 중복 설치하지 마세요.
+Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 [기본 패키지 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.5.0/io.github.mcase28.vcc-mcp-1.5.0.zip)을 풉니다. 이 폴더 바로 아래에 `package.json`이 있어야 합니다. 기존 패키지가 있다면 중복 설치하지 마세요.
 
 ## VCC에서 설치하기
 
@@ -20,7 +22,7 @@ Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 
 
 2. **Projects → 대상 프로젝트 → Manage Project**에서 **VCC-MCP** 옆의 **+**를 누릅니다. 저장소 등록은 한 번만 하면 됩니다. 월드와 2D 등신대는 기본 패키지만 사용합니다. 3D 변환은 아래 설치 절차에 따라 선택 모듈도 추가하세요.
 3. Unity에서 패키지 컴파일이 끝나면 서버가 자동으로 시작됩니다. **Tools → VCC-MCP → Control Panel**을 열면 **서버 실행 중** 표시를 확인할 수 있습니다.
-4. **에이전트 → 자동 설정**에서 사용할 앱을 선택합니다. 해당 앱에서 같은 Unity 프로젝트 폴더를 열고 신뢰 여부를 확인한 뒤 MCP를 다시 연결합니다.
+4. 아바타는 **세션**, 월드는 **에이전트** 탭에서 사용할 앱의 자동 설정을 적용합니다. 해당 앱에서 같은 Unity 프로젝트 폴더를 열고 신뢰 여부를 확인한 뒤 MCP를 다시 연결합니다.
 5. 월드는 `world_status`, 2D는 `2davatar_status`, 3D는 `3davatar_status`로 현재 프로젝트와 씬, SDK 버전을 확인하세요. Unity의 세션 목록에서 연결과 마지막 요청을 확인할 수 있습니다.
 
 ## 기존 프로젝트 업데이트
@@ -43,6 +45,26 @@ Unity가 프로젝트를 열거나 스크립트를 다시 로드할 때 설치�
 
 **Unity 버전** 이 패키지는 Unity 2022.3용이며 2022.3.22f1에서 검증했습니다. 2019용 VCC 템플릿의 SDK 3.4.x와 Unity 2021은 지원하지 않습니다. 기존 2019 프로젝트는 백업 후 [VRChat의 2022 이전 안내](https://creators.vrchat.com/sdk/upgrade/unity-2022/)를 참고하세요.
 
+## 3D 뚜따
+
+아바타와 그 체형에 맞춰 제작된 의상 프리팹을 결합합니다. 시나노 1.02를 기준으로 기본 의상 숨김과 관통 보정값을 추천합니다. 다른 Humanoid에는 기본 의상을 유지하며 숨길 메시를 직접 선택할 수 있습니다. 다른 체형용 의상을 다시 모델링하거나 웨이트를 이식하는 기능은 없습니다.
+
+1. Avatars 프로젝트에 [Modular Avatar](https://modular-avatar.nadena.dev/) 1.12 이상과 호환되는 NDMF, 의상에서 요구하는 셰이더를 준비합니다. 시나노 착장은 Modular Avatar 1.17.1, NDMF 1.14.0, lilToon 2.4.1 조합으로 검사했습니다. VRM 변환 모듈은 필요 없습니다. 아바타와 의상을 각 제작자의 안내에 따라 가져옵니다. 모델과 의상은 VCC-MCP에 포함되지 않습니다.
+2. **Tools → VCC-MCP → Control Panel → 3D 뚜따**에서 **프로젝트에서 시나노 의상 찾기**를 누릅니다. 가져온 [Classical Dress](https://booth.pm/ja/items/9042198), [Day dreaming의 万能服LOVEしなの！](https://booth.pm/ja/items/6175841), [Melty Phantasma](https://booth.pm/ja/items/8479073) 중 사용할 프리팹을 고릅니다. `Shinano.prefab`이 하나이고 아바타 칸이 비어 있으면 함께 선택됩니다. 씬의 아바타 또는 프로젝트의 아바타와 의상 프리팹을 직접 넣어도 됩니다.
+3. **의상 호환성 검사**에서 본과 체형 연결, 숨길 기존 메시, `Body_base`의 `Shrink_*` 키를 확인합니다. 기존 MA Merge Armature는 유지하고, 연결이 없는 전용 의상은 공통 본 경로를 확인해 MA 연결을 추가합니다. 기본 드레스를 숨기면 DD를 제외하고 코르셋 보정을 해제합니다. Classical Dress는 앞쪽 PhysBone 5개의 착석 보정을 끄면 제작자 설정을 유지합니다.
+4. **착장 미리보기**로 저장 전에 기본 자세를 확인합니다. 드래그로 회전하고 우클릭 드래그로 이동하며 휠로 확대합니다. 색상이나 설정을 바꾼 뒤 버튼을 다시 누르면 같은 시점에서 비교할 수 있습니다.
+5. **착장 사본 만들기**는 `Assets/VCC-MCP/Outfits/`에 고유 이름으로 프리팹을 저장하고 다시 검사합니다. 원본과 현재 씬은 유지하고 사본의 업로드 ID를 비웁니다. 사본은 의상 프리팹과 원본 리소스를 계속 참조하므로 해당 에셋을 유지하세요.
+6. **씬에 배치**하면 생성한 사본을 씬에 추가합니다. 이 배치는 Undo로 되돌릴 수 있습니다. Play Mode에서 팔·소매, 보행, 착석과 기존 FX 토글을 확인하세요. 기존 메뉴나 애니메이션은 다시 작성하지 않으며 정적 연결 검사로 모든 동작의 관통을 판정할 수는 없습니다.
+
+| MCP 도구 | 입력과 결과 |
+| --- | --- |
+| `3davatar_status` | `outfit.available`로 MA 연결 지원을 확인하고 `outfit.shinano`와 `outfit.examples`에서 가져온 프리팹 경로를 조회 |
+| `3davatar_outfit_inspect` | 아바타 `prefab` 또는 씬 `instanceId` 하나와 의상 `outfit`을 전달. 임시 사본에서 본 연결과 추천값 `hidden`, `shrink`, `adjustSkirt`를 검사 |
+| `3davatar_outfit_apply` | 검사와 같은 입력으로 새 프리팹을 생성하고 `prefab` 경로와 `validation`을 반환 |
+| `3davatar_outfit_validate` | 생성된 `prefab` 경로와 원래 `outfit` 경로로 프리팹 참조, 본, 체형 연결, 활성 메시와 업로드 ID를 재검사 |
+
+경로는 `Assets/`로 시작하는 `.prefab` 파일입니다. 검사와 생성 시 `hide`에는 숨길 기존 스킨 메시의 상대 경로, `shrink`에는 100으로 설정할 체형 키를 배열로 지정합니다. 생략하면 추천값을 사용하며 빈 배열은 해당 조정을 건너뜁니다. `adjustSkirt: false`로 드레스의 물리 보정을 끌 수 있습니다.
+
 ## 3D 아바타를 VSeeFace와 Warudo로 내보내기
 
 씬 또는 프리팹에 있는 VRChat Humanoid 아바타를 VRM 0.x로 내보냅니다. 원본 모델과 의상의 변환 및 방송 이용 조건을 확인하고, 처음에는 저장한 프로젝트의 복사본에서 작업하세요.
@@ -50,7 +72,7 @@ Unity가 프로젝트를 열거나 스크립트를 다시 로드할 때 설치�
 1. 변환할 Avatars 프로젝트에 기본 패키지 1.2.0 이상과 [lilToon](https://github.com/lilxyzw/lilToon/releases) 2.3.4 이상을 준비합니다. VCC로 이미 설치했다면 그대로 사용합니다.
 2. Unity에서 **Assets → Import Package → Custom Package**로 [UniVRM 0.131.2](https://github.com/vrm-c/UniVRM/releases/tag/v0.131.2)의 VRM 0.x용 `UniVRM-0.131.2_a471.unitypackage`를 한 번 가져옵니다. UniGLTF도 포함됩니다. 이미 같은 패키지가 있다면 중복 설치하지 마세요. VRM 1.0용 패키지만 설치한 상태에서는 이 변환기가 활성화되지 않습니다.
 3. Unity를 닫고 VCC의 **Manage Project**에서 **VCC-MCP VRM (VSeeFace + Warudo)** 패키지를 추가합니다. 수동 설치를 선호한다면 [변환 모듈 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.2.0/vseeface.zip)을 `Packages/io.github.mcase28.vcc-mcp.vseeface/`에 풀어 이 폴더 바로 아래에 `package.json`이 오도록 합니다. 두 설치 방법 중 하나만 사용하세요.
-4. Unity를 다시 열고 **Tools → VCC-MCP → Control Panel → 3D VRM**에서 버전과 사용 앱을 확인합니다. 아바타를 지정하고 **리그 및 표정 검사**로 Humanoid, 스킨 메시, 모음과 눈꺼풀 연결을 확인합니다.
+4. Unity를 다시 열고 **Tools → VCC-MCP → Control Panel → 3D 컨버팅**(기존 **3D VRM**)에서 버전과 사용 앱을 확인합니다. 아바타를 지정하고 **리그 및 표정 검사**로 Humanoid, 스킨 메시, 모음과 눈꺼풀 연결을 확인합니다.
 5. VRM 저작자와 선택 사항인 제목을 입력하고 **VRM 0.x 변환**을 누릅니다. 매번 아래 위치의 새 `Avatar_<고유 ID>/` 폴더에 `.vrm`과 수정용 `_Setup.prefab`을 만듭니다. 내보내는 동안 UniVRM은 원본 텍스처 압축 설정을 일시 변경할 수 있으며 변환기가 복원을 시도합니다.
 
 | 제어판 사용 앱 | MCP `target` | 저장 위치 | 블렌드셰이프 |
@@ -78,7 +100,7 @@ Unity가 프로젝트를 열거나 스크립트를 다시 로드할 때 설치�
 
 PC용 양면 등신대입니다. 관절형은 앞뒤 원화 사이에 얇은 옆면을 넣고 양팔과 다리가 움직이도록 Humanoid 본 19개를 연결합니다. 손가락 본 없이 각 손이 한 조각으로 움직입니다. 앞뒤 원화로 입체 인체를 복원하거나 등신대를 3D 방송용으로 변환하지 않습니다.
 
-1. **Tools → VCC-MCP → Control Panel → 2D 등신대**에서 **관절형 · 팔과 다리**를 선택합니다. 이전 독립 시제품 패키지 `io.github.mcase28.2d2vrc`는 중복 설치하지 마세요.
+1. **Tools → VCC-MCP → Control Panel → 2D 등신대 제작**(기존 **2D 등신대**)에서 **관절형 · 팔과 다리**를 선택합니다. 이전 독립 시제품 패키지 `io.github.mcase28.2d2vrc`는 중복 설치하지 마세요.
 2. `Assets/` 아래의 투명 전신 PNG를 선택합니다. 시트는 왼쪽 절반에 앞면, 오른쪽에 뒷면을 넣고 중앙에 투명 여백을 둡니다. 두 장이면 앞뒤를 각각 지정합니다. 뒷면은 뒤에서 본 원화 그대로 사용하세요.
 3. **관절 위치 확인**을 누르고 원화 위의 점을 끌어 어깨, 팔꿈치, 손목, 손끝, 엉덩이, 무릎과 발목을 맞춥니다. 손목은 소매 끝, 손끝은 가장 아래쪽 손가락에 둡니다. 발목은 발등이 돌아갈 중심인 신발 입구 중앙에 둡니다. 엉덩이 양쪽의 높이는 같이 움직입니다.
 4. 아래 설정을 조절한 뒤 **새 프리팹 생성 후 씬에 배치**를 누릅니다. `Assets/2D2VRC/Generated/`에 새 폴더를 만들며 이름이 겹치면 번호를 붙입니다. 기존 프리팹에는 자동 적용되지 않습니다. 씬 배치는 Undo로 취소할 수 있고 저장은 직접 합니다.

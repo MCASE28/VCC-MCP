@@ -38,6 +38,7 @@ namespace VccMcp.Editor
         internal abstract object Call(string name, JObject args);
 
         internal virtual string[] Tabs { get; } = { "서버 · 세션", "에이전트" };
+        internal virtual string[] CreationTabs => Array.Empty<string>();
         internal virtual void DrawPanel(int page) { }
         internal virtual string BusyJob => null;
         internal virtual string JobSummary => null;

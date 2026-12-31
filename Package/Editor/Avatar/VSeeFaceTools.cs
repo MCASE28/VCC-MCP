@@ -58,7 +58,7 @@ namespace VccMcp.Editor
         static readonly object instanceId = new { type = "integer", description = "Scene avatar ID from 3davatar_status, omit for prefab" };
         internal static readonly object[] Catalog =
         {
-            StandeeTools.Tool(Prefix + "status", "List scene avatars and VRM converter availability.", new {}),
+            StandeeTools.Tool(Prefix + "status", "List scene avatars, outfit support and VRM converter availability.", new {}),
             StandeeTools.Tool(Prefix + "inspect", "Inspect one existing VRChat avatar and face mappings.", new { prefab, instanceId }),
             StandeeTools.Tool(Prefix + "export", "Export a VRM 0.x for VSeeFace, Warudo or both. All targets require the optional VRM module.",
                 new { prefab, instanceId, author = new { type = "string" }, title = new { type = "string" },
@@ -76,6 +76,7 @@ namespace VccMcp.Editor
                     status["target"]["toolPrefix"] = Prefix;
                     status["target"]["statusTool"] = Prefix + "status";
                     status["converterInstalled"] = Installed;
+                    status["outfit"] = JObject.FromObject(OutfitTools.Status);
                     status["requirements"] = "VCC-MCP VRM module, UniVRM 0.131.2 (VRM0), lilToon >=2.3.4";
                     status["dependencies"] = JObject.FromObject(Dependencies());
                     status["destinations"] = new JArray("both", "warudo", "vseeface");
@@ -89,7 +90,7 @@ namespace VccMcp.Editor
             }
         }
 
-        static GameObject Source(JObject args)
+        internal static GameObject Source(JObject args)
         {
             if ((args["prefab"] == null) == (args["instanceId"] == null))
                 throw new ArgumentException("Supply exactly one prefab or instanceId.");
@@ -121,7 +122,7 @@ namespace VccMcp.Editor
             }
         }
 
-        static GameObject Root(GameObject source)
+        internal static GameObject Root(GameObject source)
         {
             if (!source) throw new ArgumentException("아바타 프리팹 또는 씬 오브젝트를 선택하세요.");
             var descriptors = source.GetComponentsInChildren<VRCAvatarDescriptor>(true);
@@ -129,7 +130,7 @@ namespace VccMcp.Editor
             return descriptors[0].gameObject;
         }
 
-        static bool Humanoid(GameObject root)
+        internal static bool Humanoid(GameObject root)
         {
             var animator = root.GetComponent<Animator>();
             return animator && animator.avatar && animator.avatar.isValid && animator.avatar.isHuman;
