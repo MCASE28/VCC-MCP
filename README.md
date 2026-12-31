@@ -1,12 +1,12 @@
 # VCC-MCP
 
-Unity에서 VRChat 월드를 편집하고 양면 PNG 등신대 아바타를 만드는 MCP 패키지입니다. Unity Editor가 직접 서버를 실행합니다. 설치된 SDK에 따라 Worlds 프로젝트는 월드 도구 18개, Avatars 프로젝트는 등신대 도구 4개를 제공합니다. 두 모드 모두 같은 제어판과 `vcc_mcp` 설정을 사용합니다.
+Unity 2022.3에서 VRChat 월드를 편집하거나 아바타를 제작하는 MCP 패키지입니다. Worlds 프로젝트는 월드 도구 18개, Avatars 프로젝트는 2D 양면 등신대 도구 4개와 3D VRM 변환 도구 4개를 제공합니다. 모두 같은 제어판과 `vcc_mcp` 설정을 사용합니다.
 
-**Unity 2022.3용입니다.** 1.0.0에서 양면 등신대 제작을 다시 지원합니다. 0.5.0은 월드 전용입니다. 아바타 프로젝트에서는 VCC 목록을 새로고침한 뒤 1.0.0을 선택하세요.
+[**VCC-MCP 1.2.0**](https://github.com/MCASE28/VCC-MCP/releases/tag/v1.2.0)에서는 관절과 두께가 있는 양면 등신대를 만들 수 있습니다. 같은 VCC 저장소에서 **VCC-MCP VRM (VSeeFace + Warudo)** 패키지를 추가하면 기존 VRChat 3D 아바타를 방송용 VRM 0.x로 내보낼 수 있습니다.
 
 ## 로컬 ZIP으로 사용하기
 
-Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 ZIP을 풉니다. 이 폴더 바로 아래에 `package.json`이 있어야 합니다. 기존 패키지가 있다면 중복 설치하지 마세요.
+Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 [기본 패키지 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.2.0/io.github.mcase28.vcc-mcp-1.2.0.zip)을 풉니다. 이 폴더 바로 아래에 `package.json`이 있어야 합니다. 기존 패키지가 있다면 중복 설치하지 마세요.
 
 ## VCC에서 설치하기
 
@@ -16,10 +16,10 @@ Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 
    https://raw.githubusercontent.com/MCASE28/VCC-MCP/main/index.json
    ```
 
-2. **Projects → 대상 프로젝트 → Manage Project**에서 **VCC-MCP** 옆의 **+**를 누릅니다. 저장소 등록은 한 번만 하면 됩니다. 프로젝트마다 패키지를 추가하세요.
+2. **Projects → 대상 프로젝트 → Manage Project**에서 **VCC-MCP** 옆의 **+**를 누릅니다. 저장소 등록은 한 번만 하면 됩니다. 월드와 2D 등신대는 기본 패키지만 사용합니다. 3D 변환은 아래 설치 절차에 따라 선택 모듈도 추가하세요.
 3. Unity에서 패키지 컴파일이 끝나면 서버가 자동으로 시작됩니다. **Tools → VCC-MCP → Control Panel**을 열면 **서버 실행 중** 표시를 확인할 수 있습니다.
 4. **에이전트 → 자동 설정**에서 사용할 앱을 선택합니다. 해당 앱에서 같은 Unity 프로젝트 폴더를 열고 신뢰 여부를 확인한 뒤 MCP를 다시 연결합니다.
-5. 월드는 `world_status`, 아바타는 `2davatar_status`로 현재 프로젝트와 씬, SDK 버전을 확인하세요. Unity의 세션 목록에서 연결과 마지막 요청을 확인할 수 있습니다.
+5. 월드는 `world_status`, 2D는 `2davatar_status`, 3D는 `3davatar_status`로 현재 프로젝트와 씬, SDK 버전을 확인하세요. Unity의 세션 목록에서 연결과 마지막 요청을 확인할 수 있습니다.
 
 ## 기존 프로젝트 업데이트
 
@@ -34,41 +34,77 @@ Unity가 프로젝트를 열거나 스크립트를 다시 로드할 때 설치�
 | VCC 프로젝트 | 필요한 SDK | 노출 도구 | 첫 호출 |
 | --- | --- | --- | --- |
 | World | `com.vrchat.worlds` 3.10.0 이상 | `world_*` | `world_status` |
-| Avatar | `com.vrchat.avatars` 3.10.4 이상 | `2davatar_*` | `2davatar_status` |
+| Avatar | `com.vrchat.avatars` 3.10.4 이상 | `2davatar_*`, `3davatar_*` | `2davatar_status` 또는 `3davatar_status` |
 | Base 단독, 두 SDK 동시 설치 또는 지원 버전 미만 | 지원 대상 없음 | 서버 시작 안 함 | VCC에서 프로젝트 종류와 SDK 확인 |
 
 제어판에서 자동 선택 결과를 확인할 수 있습니다. MCP 연결 시 에이전트에 해당 프로젝트의 지침만 전달합니다. 상태 응답의 `target`은 프로젝트 종류, SDK 패키지, 도구 접두사, 첫 호출 이름을 제공합니다. 작업 대상과 다르면 편집을 중단하고 원하는 Unity 프로젝트의 MCP에 다시 연결하세요. 다른 종류의 도구를 호출해도 SDK를 변경하지 않습니다.
 
 **Unity 버전** 이 패키지는 Unity 2022.3용이며 2022.3.22f1에서 검증했습니다. 2019용 VCC 템플릿의 SDK 3.4.x와 Unity 2021은 지원하지 않습니다. 기존 2019 프로젝트는 백업 후 [VRChat의 2022 이전 안내](https://creators.vrchat.com/sdk/upgrade/unity-2022/)를 참고하세요.
 
-## 2D 등신대 아바타
+## 3D 아바타를 VSeeFace와 Warudo로 내보내기
 
-앞뒤 원화를 평면에 표시하는 PC용 등신대만 만듭니다. 2D 원화를 입체 캐릭터로 변환하는 기능은 제공하지 않습니다.
+씬 또는 프리팹에 있는 VRChat Humanoid 아바타를 VRM 0.x로 내보냅니다. 원본 모델과 의상의 변환 및 방송 이용 조건을 확인하고, 처음에는 저장한 프로젝트의 복사본에서 작업하세요.
 
-1. Avatars 프로젝트에서 **Tools → VCC-MCP → Control Panel → 2D 등신대**를 선택합니다. 이전 독립 시제품을 쓰고 있다면 `io.github.mcase28.2d2vrc` 패키지를 먼저 제거하고 서버 설정은 `vcc_mcp`만 사용하세요. 기존 프리팹과 PNG는 그대로 유지됩니다.
-2. **Navi 예제 시트 가져오기** 또는 투명 전신 PNG를 사용합니다. 한 장은 왼쪽 절반에 앞면, 오른쪽 절반에 뒷면을 넣고 중앙에 투명 여백을 둡니다. 두 장은 앞뒤를 각각 지정합니다. 뒷면은 뒤에서 본 원화 그대로 사용하세요.
-3. 키와 눈높이 비율을 조절하고 **새 프리팹 생성 후 씬에 배치**를 누릅니다. 기본값은 키 1.65 m, 눈높이 89%, 시점은 패널 앞 4 cm입니다. 눈높이는 발바닥에서 눈까지 거리를 전체 키로 나눈 값입니다.
-4. `Assets/2D2VRC/Generated/`에 새 폴더를 생성합니다. 이름이 겹치면 번호를 붙여 기존 파일을 보존합니다. 씬 배치는 Undo로 취소할 수 있습니다. 저장은 직접 하세요.
-5. PC용 **VRChat SDK → Builder → Build & Test**에서 시점, 발 위치, 거울과 방향 전환을 확인합니다. 본이 없는 고정형 비휴머노이드로, 정확히 옆에서는 거의 보이지 않습니다. 앉기와 의자 착석 동작은 아직 검증하지 않았습니다. Live2D 런타임, 립싱크, 전신 추적, Quest는 지원하지 않습니다.
+1. 변환할 Avatars 프로젝트에 기본 패키지 1.2.0과 [lilToon](https://github.com/lilxyzw/lilToon/releases) 2.3.4 이상을 준비합니다. VCC로 이미 설치했다면 그대로 사용합니다.
+2. Unity에서 **Assets → Import Package → Custom Package**로 [UniVRM 0.131.2](https://github.com/vrm-c/UniVRM/releases/tag/v0.131.2)의 VRM 0.x용 `UniVRM-0.131.2_a471.unitypackage`를 한 번 가져옵니다. UniGLTF도 포함됩니다. 이미 같은 패키지가 있다면 중복 설치하지 마세요. VRM 1.0용 패키지만 설치한 상태에서는 이 변환기가 활성화되지 않습니다.
+3. Unity를 닫고 VCC의 **Manage Project**에서 **VCC-MCP VRM (VSeeFace + Warudo)** 패키지를 추가합니다. 수동 설치를 선호한다면 [변환 모듈 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.2.0/vseeface.zip)을 `Packages/io.github.mcase28.vcc-mcp.vseeface/`에 풀어 이 폴더 바로 아래에 `package.json`이 오도록 합니다. 두 설치 방법 중 하나만 사용하세요.
+4. Unity를 다시 열고 **Tools → VCC-MCP → Control Panel → 3D VRM**에서 버전과 사용 앱을 확인합니다. 아바타를 지정하고 **리그 및 표정 검사**로 Humanoid, 스킨 메시, 모음과 눈꺼풀 연결을 확인합니다.
+5. VRM 저작자와 선택 사항인 제목을 입력하고 **VRM 0.x 변환**을 누릅니다. 매번 아래 위치의 새 `Avatar_<고유 ID>/` 폴더에 `.vrm`과 수정용 `_Setup.prefab`을 만듭니다. 내보내는 동안 UniVRM은 원본 텍스처 압축 설정을 일시 변경할 수 있으며 변환기가 복원을 시도합니다.
 
-| 도구 | 기능 |
+| 제어판 사용 앱 | MCP `target` | 저장 위치 | 블렌드셰이프 |
+| --- | --- | --- | --- |
+| VSeeFace + Warudo (제어판 기본값) | `both` | `Assets/VRMExports/` | 추가 표정을 유지한 공용 파일 한 개 |
+| VSeeFace | `vseeface` | `Assets/VSeeFace/` | 표정에 쓰이는 항목으로 축소 |
+| Warudo | `warudo` | `Assets/Warudo/` | 별도 매핑에 쓸 추가 표정 유지 |
+
+[VSeeFace](https://www.vseeface.icu/)에서는 내보낸 파일을 직접 불러옵니다. [Warudo](https://docs.warudo.app/docs/assets/character)에서는 데이터 폴더의 `Characters`에 복사한 후 캐릭터 소스로 선택합니다. Warudo 전용 `.warudo` 모드 제작은 별도 과정입니다. 각 앱에서 옷, 투명 재질, 머리카락, 눈 깜빡임, 시선과 입 모양을 확인하세요.
+
+| MCP 도구 | 입력과 결과 |
 | --- | --- |
-| `2davatar_status` | 프로젝트, 씬, Unity와 SDK 버전, 재생 및 컴파일 상태 |
-| `2davatar_inspect` | 알파 128 이상인 두 면의 영역과 가로세로비 차이 검사 |
-| `2davatar_build` | 텍스처, 재질, 양면 메시와 아바타 프리팹 생성. `place` 기본값은 false |
-| `2davatar_validate` | 반환된 `prefab` 경로의 컴포넌트, 텍스처, 면 방향 및 시점을 검사 |
-
-에이전트에게 아래처럼 요청할 수 있습니다.
-
-> 2davatar_status로 SDK를 확인하고 Assets/Inputs/front.png와 Assets/Inputs/back.png를 2davatar_inspect로 검사해 줘. 두 장으로 Navi를 키 1.65 m, 눈높이 0.89로 생성해서 씬에 배치한 뒤 2davatar_validate 결과를 알려 줘.
-
-검사와 생성에는 `sheet` 또는 `front`와 `back`을 전달합니다. 예제 시트를 가져온 뒤 생성할 때의 인수 예시입니다.
+| `3davatar_status` | 모듈 활성화 여부, 설치 버전, 지원 대상과 씬의 아바타 ID |
+| `3davatar_inspect` | `prefab` 경로 또는 `instanceId` 하나. 리그와 메시를 검사하고 모듈이 있으면 표정과 물리 설정도 분석 |
+| `3davatar_export` | 같은 대상과 필수 `author`, 선택 `title`, `target`을 전달. 기존 호출과의 호환을 위해 MCP에서 `target`을 생략하면 `vseeface` 적용 |
+| `3davatar_validate` | 내보낸 `vrm` 경로로 GLB 구조, VRM 0.x 메타데이터, 본, 모음과 눈 깜빡임 바인딩 검사 |
 
 ```json
-{"name":"Navi","sheet":"Assets/Navi-sheet.png","height":1.65,"eye":0.89,"place":true}
+{"prefab":"Assets/Avatars/Model.prefab","author":"Artist","target":"both"}
 ```
 
-Assets 아래의 PNG만 읽습니다. 파일당 최대 4096 × 4096, 32 MiB입니다. 투명 여백 제거 후 양쪽에 8 px씩 패딩을 넣은 아틀라스도 4096 × 4096 이하여야 합니다. 양면은 각각 원래 비율을 유지한 채 높이와 발밑을 맞춥니다. 시점은 직접 조절하세요. 분리된 장식과 그림자가 높이 계산에 영향을 줄 수 있습니다. 원본 임포트 설정은 변경하지 않습니다. 생성 텍스처에도 원화가 포함됩니다. SDK 로그인, 업로드 및 클라이언트 검증은 별도입니다.
+현재 착장의 Viseme, 눈 설정과 FX 표정에서 대응하는 VRM 클립을 찾습니다. lilToon은 MToon으로, PhysBone은 SpringBone으로 근사 변환합니다. FX 동작 로직이나 의상 전환 메뉴는 옮기지 않습니다. Modular Avatar처럼 빌드 시 합치는 구성은 먼저 복사본에 적용하세요. `missingBindings`가 있으면 해당 표정을 연결하거나 생성된 프리팹의 BlendShape 설정을 수정하고 UniVRM으로 다시 내보내세요.
+
+## 2D 등신대 아바타
+
+PC용 양면 등신대입니다. 관절형은 앞뒤 원화 사이에 얇은 옆면을 넣고 양팔과 다리가 움직이도록 Humanoid 본 19개를 연결합니다. 손가락 본 없이 각 손이 한 조각으로 움직입니다. 앞뒤 원화로 입체 인체를 복원하거나 등신대를 3D 방송용으로 변환하지 않습니다.
+
+1. **Tools → VCC-MCP → Control Panel → 2D 등신대**에서 **관절형 · 팔과 다리**를 선택합니다. 이전 독립 시제품 패키지 `io.github.mcase28.2d2vrc`는 중복 설치하지 마세요.
+2. `Assets/` 아래의 투명 전신 PNG를 선택합니다. 시트는 왼쪽 절반에 앞면, 오른쪽에 뒷면을 넣고 중앙에 투명 여백을 둡니다. 두 장이면 앞뒤를 각각 지정합니다. 뒷면은 뒤에서 본 원화 그대로 사용하세요.
+3. **관절 위치 확인**을 누르고 원화 위의 점을 끌어 어깨, 팔꿈치, 손목, 손끝, 엉덩이, 무릎과 발목을 맞춥니다. 손목은 소매 끝, 손끝은 가장 아래쪽 손가락에 둡니다. 엉덩이 양쪽의 높이는 같이 움직입니다.
+4. 아래 설정을 조절한 뒤 **새 프리팹 생성 후 씬에 배치**를 누릅니다. `Assets/2D2VRC/Generated/`에 새 폴더를 만들며 이름이 겹치면 번호를 붙입니다. 기존 프리팹에는 자동 적용되지 않습니다. 씬 배치는 Undo로 취소할 수 있고 저장은 직접 합니다.
+5. [VRChat SDK의 리그 요건](https://creators.vrchat.com/avatars/rig-requirements/)을 확인하고 PC용 **Builder → Build & Test**에서 시점, 발 위치, 양손으로 물건 집기, 착석과 일어서기를 확인합니다. 실제 잡기와 앉기는 클라이언트의 IK, 입력 장치와 월드의 Pickup 및 Station 설정에 따라 달라집니다.
+
+| 항목 | 기본값과 조절 방법 |
+| --- | --- |
+| 키와 눈높이 | `height` 1.65 m, `eye` 0.89. 발바닥부터 눈까지 높이를 키로 나눈 값이며 시점은 판 앞쪽 4 cm |
+| 판 두께 | `thickness` 0.014 m. 제어판에서는 3~40 mm. 손은 소매 끝에서 두꺼워 보이지 않도록 키의 0.31% 이내로 제한 |
+| 손등 각도 | `handAngle` 45°. 양손을 손목에서 바깥쪽으로 대칭 회전. 정면 0°에서 측면 90° 사이로 조절하며 45°에서는 양쪽 모두 손등 폭이 약 71% |
+| 손등 원화 | `handBack`은 기본 `front`. 손등이 뒷면 원화에 그려져 있으면 `back` 선택 |
+| 대기 흔들림 | `sway` 0.65. 0~1 사이로 조절하며 0이면 비활성화. [Additive 레이어](https://creators.vrchat.com/avatars/playable-layers/)에서 팔과 다리만 조금씩 움직이며 이동하거나 착석하면 중지 |
+| 고정형 · 평면 | `rigged: false`로 기존 본 없는 양면 평면 생성. 두께, 손 회전과 대기 동작은 적용되지 않음 |
+
+자동 관절 추정에는 팔을 내리고 손과 몸통, 두 다리 사이에 투명한 틈이 있는 원화가 적합합니다. 가려진 부분을 새로 그리지 않으므로 팔을 교차한 자세나 긴 옷, 크게 다른 앞뒤 윤곽은 움직일 때 잘리거나 늘어날 수 있습니다. 서로 같은 자세와 비율로 준비하세요. 파일은 장당 최대 4096 × 4096, 32 MiB입니다. 알파 128 이상인 영역을 자르고 각 면에 8 px씩 여백을 더해 합친 아틀라스도 4096 × 4096 이하여야 합니다. 원본 임포트 설정은 유지합니다.
+
+| MCP 도구 | 입력과 결과 |
+| --- | --- |
+| `2davatar_status` | 프로젝트, 씬, Unity 및 SDK 버전과 재생·컴파일 상태 |
+| `2davatar_inspect` | `sheet` 또는 `front`와 `back`의 영역, 비율 차이, 예상 관절 위치 `joints` |
+| `2davatar_build` | 같은 PNG 입력과 `name`으로 프리팹 생성. 필요한 관절만 `joints`에 전달해 보정. `place` 기본값은 false |
+| `2davatar_validate` | 반환된 `prefab` 경로의 메시, 시점과 재질 검사. 관절형은 본, 가중치, 판 두께와 양손 각도도 검사 |
+
+`joints`의 좌표는 여백을 잘라낸 앞면 그림의 왼쪽 아래가 [0, 0], 오른쪽 위가 [1, 1]입니다. 캐릭터의 오른손인 `rightWrist`는 화면 왼쪽입니다. 실제 원화의 `2davatar_inspect` 결과를 확인한 후 조절하세요.
+
+```json
+{"name":"Standee","sheet":"Assets/Inputs/Sheet.png","handAngle":45,"thickness":0.014,"sway":0.65,"place":true}
+```
 
 ## 첫 월드 작업
 

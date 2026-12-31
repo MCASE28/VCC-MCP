@@ -145,6 +145,49 @@
             "com.unity.nuget.newtonsoft-json": "3.2.1"
           },
           "zipSHA256": "3892D20FF6DDE12893F614CAD82D50ECD99B5F93D8977A1205D3870C5FB6758C"
+        },
+        "1.2.0": {
+          "name": "io.github.mcase28.vcc-mcp",
+          "displayName": "VCC-MCP",
+          "version": "1.2.0",
+          "unity": "2022.3",
+          "description": "VRChat Worlds 및 Avatars 프로젝트용 Unity MCP 서버입니다. 월드 편집과 UdonSharp, ClientSim 및 관절과 두께가 있는 PNG 양면 등신대 제작, 선택 모듈을 통한 3D 아바타의 VSeeFace·Warudo용 VRM 0.x 변환을 지원합니다.",
+          "author": {
+            "name": "MCASE28",
+            "url": "https://github.com/MCASE28"
+          },
+          "documentationUrl": "https://github.com/MCASE28/VCC-MCP#readme",
+          "url": "https://github.com/MCASE28/VCC-MCP/releases/download/v1.2.0/io.github.mcase28.vcc-mcp-1.2.0.zip",
+          "vpmDependencies": {
+            "com.vrchat.base": ">=3.10.0"
+          },
+          "dependencies": {
+            "com.unity.nuget.newtonsoft-json": "3.2.1"
+          },
+          "zipSHA256": "5A2FAE9A49738CEFC7C4E635158101650454EB6523FEE205802063985324C9B0"
+        }
+      }
+    },
+    "io.github.mcase28.vcc-mcp.vseeface": {
+      "versions": {
+        "1.2.0": {
+          "name": "io.github.mcase28.vcc-mcp.vseeface",
+          "version": "1.2.0",
+          "displayName": "VCC-MCP VRM (VSeeFace + Warudo)",
+          "unity": "2022.3",
+          "vpmDependencies": {
+            "io.github.mcase28.vcc-mcp": ">=1.2.0",
+            "com.vrchat.avatars": ">=3.10.4",
+            "jp.lilxyzw.liltoon": ">=2.3.4"
+          },
+          "author": {
+            "name": "MCASE28",
+            "url": "https://github.com/MCASE28"
+          },
+          "documentationUrl": "https://github.com/MCASE28/VCC-MCP#readme",
+          "description": "VRChat 아바타를 VSeeFace와 Warudo용 VRM 0.x로 내보내는 선택 모듈입니다. UniVRM 0.131.2 (VRM 0.x)를 별도로 설치하세요.",
+          "url": "https://github.com/MCASE28/VCC-MCP/releases/download/v1.2.0/vseeface.zip",
+          "zipSHA256": "8DECE765CDB991D315FCA9102B764633DEEF09ABE1A7997D8775F9CC1F73333B"
         }
       }
     }

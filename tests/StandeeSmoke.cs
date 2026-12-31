@@ -52,7 +52,7 @@ public static class StandeeSmoke
         return task.Result;
     }
 
-    static JObject Call(string name, object arguments, bool expectError = false)
+    internal static JObject Call(string name, object arguments, bool expectError = false)
     {
         var response = Request("tools/call", new { name, arguments });
         var result = response["result"];
@@ -62,7 +62,9 @@ public static class StandeeSmoke
         return expectError ? null : JObject.Parse(text);
     }
 
-    public static void Run()
+    public static void Run() => RunChecks(null);
+
+    internal static void RunChecks(Action conversionTest)
     {
         Require(Application.isBatchMode, "Disposable batch project only");
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -80,7 +82,8 @@ public static class StandeeSmoke
             Require(guide == (string)init["result"]["instructions"], "Guide differs from instructions");
             Require(guide.Contains("com.vrchat.avatars") && guide.Contains("2davatar_*") &&
                 guide.Contains("stop before editing") && !guide.Contains("world_"), "Wrong SDK instructions");
-            var expected = new[] { "2davatar_status", "2davatar_inspect", "2davatar_build", "2davatar_validate" };
+            var expected = new[] { "2davatar_status", "2davatar_inspect", "2davatar_build", "2davatar_validate",
+                "3davatar_status", "3davatar_inspect", "3davatar_export", "3davatar_validate" };
             var names = Request("tools/list")["result"]["tools"].Select(t => (string)t["name"]).ToArray();
             Require(names.Length == expected.Length && expected.All(n => names.Contains(n) && guide.Contains(n)),
                 "Unexpected avatar tool names or incomplete guide");
@@ -88,11 +91,11 @@ public static class StandeeSmoke
             Require((bool)wrong["isError"] && ((string)wrong["content"][0]["text"]).Contains("2davatar_status"),
                 "Wrong SDK should redirect to the available status tool");
             Call("avatar_status", new {}, true);
-            Call("3davatar_status", new {}, true);
+            var conversion = Call("3davatar_status", new {});
+            Require((string)conversion["target"]["statusTool"] == "3davatar_status" && conversion["converterInstalled"] != null, "Missing converter diagnostics");
+            Call("3davatar_validate", new { vrm = "Assets/VSeeFace/../missing.vrm" }, true);
             var window = Type.GetType("VccMcp.Editor.StandeePanel, VccMcp.Avatar.Editor", true);
-            var sample = (Texture2D)window.GetMethod("ImportSample", Flags).Invoke(null, null);
-            Require(sample && sample.width > 0, "Bundled sheet sample");
-            AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(sample));
+            Require(window.GetMethod("ImportSample", Flags) == null, "The control panel must not import a sample.");
             var status = Call("2davatar_status", new {});
             var updates = Server.Assembly.GetType("VccMcp.Editor.PackageUpdates", true);
             Require((string)status["package"]["installed"] == (string)init["result"]["serverInfo"]["version"], "Version mismatch");
@@ -111,14 +114,18 @@ public static class StandeeSmoke
                 projectType = "avatar", sdkPackage = "com.vrchat.avatars",
                 toolPrefix = "2davatar_", statusTool = "2davatar_status"
             })), "Incorrect avatar target");
-            Call("2davatar_inspect", new { sheet = Input });
+            var inspection = Call("2davatar_inspect", new { sheet = Input });
+            Require(inspection["joints"]?["leftWrist"] != null, "Missing wrist suggestion");
             Call("2davatar_inspect", new { front = Input }, true);
             Call("2davatar_inspect", new { sheet = "Assets/../sheet.png" }, true);
             Call("2davatar_inspect", new { sheet = Input, back = Input }, true);
             Call("2davatar_build", new { sheet = Input, name = "Bad", height = 0 }, true);
-            var result = Call("2davatar_build", new { sheet = Input, name = "Navi", height = 1.65, eye = .89, place = true });
+            RigSmoke.Check(Input, inspection);
+            var result = Call("2davatar_build", new { sheet = Input, rigged = false, name = "Navi", height = 1.65, eye = .89, place = true });
             string path = (string)result["prefab"];
             var check = Call("2davatar_validate", new { prefab = path });
+            Require(!(bool)Call("3davatar_inspect", new { prefab = path })["humanoid"], "Flat standee must not convert");
+            Call("3davatar_export", new { prefab = path, author = "Test" }, true);
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             var mesh = prefab.GetComponentInChildren<MeshFilter>().sharedMesh;
             Require((int)check["triangles"] == 4 && mesh.vertices.All(v => v.z == 0f)
@@ -131,9 +138,13 @@ public static class StandeeSmoke
             EditorSceneManager.OpenScene(scenePath);
             Render();
             TestPair(path);
-            AssetDatabase.ExportPackage(Path.GetDirectoryName(path).Replace('\\','/'),
-                "Navi.unitypackage", ExportPackageOptions.Recurse);
-            Require(File.Exists("Navi.unitypackage"), "Export failed");
+            if (conversionTest == null)
+            {
+                AssetDatabase.ExportPackage(Path.GetDirectoryName(path).Replace('\\','/'),
+                    "Navi.unitypackage", ExportPackageOptions.Recurse);
+                Require(File.Exists("Navi.unitypackage"), "Export failed");
+            }
+            else conversionTest();
             Debug.Log("[StandeeSmoke] PASS " + scenePath);
         }
         finally
@@ -164,9 +175,10 @@ public static class StandeeSmoke
         var front = SavePart(0, split, "front");
         var back = SavePart(split, src.width - split, "back");
         Object.DestroyImmediate(src);
-        var other = Call("2davatar_build", new { name = "Navi", front, back });
+        var other = Call("2davatar_build", new { name = "Navi", rigged = false, front, back });
         string second = (string)other["prefab"];
         Require(first != second && File.Exists(first), "Output collision");
+        RigSmoke.CheckOptions(front, back);
         byte[] Atlas(string prefab) => File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(prefab), "Views.png"));
         Require(Convert.ToBase64String(Atlas(first)) == Convert.ToBase64String(Atlas(second)), "Pair atlas mismatch");
         Require(UnityEngine.SceneManagement.SceneManager.GetActiveScene().rootCount == 1, "Unexpected placement");

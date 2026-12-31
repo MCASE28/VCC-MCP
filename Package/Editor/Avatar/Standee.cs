@@ -92,10 +92,16 @@ namespace VccMcp.Editor
             return new RectInt(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
         }
 
+        internal StandeeLayout Layout() => new StandeeLayout(new StandeeMask(front, a, false));
+        internal Rect CropUV => new Rect((float)a.x / front.width, (float)a.y / front.height,
+            (float)a.width / front.width, (float)a.height / front.height);
+        internal float Aspect => (float)a.width / a.height;
+
         public object Inspect()
         {
             int[] Describe(RectInt r) => new[] { r.x, r.y, r.width, r.height };
             return new { front = Describe(a), back = Describe(b), origin = "bottom-left, xywh",
+                joints = Layout().Describe(), jointSpace = "trimmed front, bottom-left [0..1, 0..1], avatar left = image right",
                 aspectMismatch = Mathf.Abs((float)a.width * b.height / (a.height * b.width) - 1) > .05f };
         }
 
@@ -106,7 +112,7 @@ namespace VccMcp.Editor
                 throw new InvalidOperationException("Output directory cannot be a link.");
         }
 
-        public string Build(string name, float height, float eye)
+        public string Build(string name, float height, float eye, StandeeLayout layout, float thickness, float sway, bool rearHands, float handAngle)
         {
             if (UnityEditor.SceneManagement.PrefabStageUtility.GetCurrentPrefabStage() != null)
                 throw new InvalidOperationException("Close Prefab Mode before building an avatar.");
@@ -117,6 +123,14 @@ namespace VccMcp.Editor
                 throw new ArgumentException("Use 1–48 letters, digits, _ or -.");
             if (!(height >= .5f && height <= 3 && eye >= .5f && eye <= .99f))
                 throw new ArgumentException("Height must be 0.5–3 m, eye ratio 0.5–0.99.");
+            if (layout != null)
+            {
+                layout.Validate();
+                if (!(thickness >= .003f && thickness <= .04f && sway >= 0 && sway <= 1 && handAngle >= 0 && handAngle <= 90))
+                    throw new ArgumentException("Expected 0.003–0.04 m thickness, 0–1 sway and 0–90 degree handAngle.");
+                if (name == "Hips" || name == "StandeeBoard" || Array.IndexOf(HumanTrait.BoneName, name) >= 0)
+                    throw new ArgumentException("Use a name different from a humanoid bone.");
+            }
             const string parent = "Assets/2D2VRC/Generated";
             CheckOutput("Assets/2D2VRC");
             CheckOutput(parent);
@@ -130,7 +144,7 @@ namespace VccMcp.Editor
                 string png = folder + "/Views.png";
                 var atlas = new Texture2D(a.width + b.width + Padding * 4,
                     Math.Max(a.height, b.height) + Padding * 2, TextureFormat.RGBA32, false);
-                var mesh = new Mesh { name = "Standee" };
+                var mesh = layout == null ? new Mesh { name = "Standee" } : null;
                 try
                 {
                     atlas.SetPixels32(new Color32[atlas.width * atlas.height]);
@@ -140,6 +154,7 @@ namespace VccMcp.Editor
                     {
                         atlas.SetPixels(x, Padding, crop.width, crop.height,
                             input.GetPixels(crop.x, crop.y, crop.width, crop.height));
+                        if (!mesh) return;
                         float half = side * .5f * height * crop.width / crop.height;
                         // Looking from +Z towards the front, camera-right is world -X.
                         for (int j = 0; j < 4; j++)
@@ -152,15 +167,18 @@ namespace VccMcp.Editor
                     }
                     Face(front, a, 0, Padding, 1);
                     Face(back, b, 4, a.width + Padding * 3, -1);
-                    mesh.vertices = positions;
-                    mesh.uv = uv;
-                    mesh.triangles = new[] {0,1,2, 2,1,3, 4,5,6, 6,5,7};
-                    mesh.RecalculateNormals();
-                    mesh.RecalculateBounds();
+                    if (mesh)
+                    {
+                        mesh.vertices = positions;
+                        mesh.uv = uv;
+                        mesh.triangles = new[] {0,1,2, 2,1,3, 4,5,6, 6,5,7};
+                        mesh.RecalculateNormals();
+                        mesh.RecalculateBounds();
+                    }
                     File.WriteAllBytes(png, atlas.EncodeToPNG());
                 }
                 finally { Object.DestroyImmediate(atlas); }
-                AssetDatabase.CreateAsset(mesh, folder + "/Standee.asset");
+                if (mesh) AssetDatabase.CreateAsset(mesh, folder + "/Standee.asset");
                 AssetDatabase.ImportAsset(png, ImportAssetOptions.ForceSynchronousImport);
                 var importer = (TextureImporter)AssetImporter.GetAtPath(png);
                 importer.npotScale = TextureImporterNPOTScale.None;
@@ -174,13 +192,26 @@ namespace VccMcp.Editor
                 var mat = new Material(Shader.Find("Unlit/Transparent Cutout"))
                     { mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(png) };
                 AssetDatabase.CreateAsset(mat, folder + "/Standee.mat");
-                var panel = new GameObject("Panel");
-                panel.transform.SetParent(root.transform, false);
-                panel.AddComponent<MeshFilter>().sharedMesh = mesh;
-                panel.AddComponent<MeshRenderer>().sharedMaterial = mat;
-                root.AddComponent<Animator>();
+                if (layout == null)
+                {
+                    var panel = new GameObject("Panel");
+                    panel.transform.SetParent(root.transform, false);
+                    panel.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    panel.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                    root.AddComponent<Animator>();
+                }
+                else
+                {
+                    var rig = new StandeeRig(root, folder, layout, height, height * Aspect);
+                    float w = mat.mainTexture.width, h = mat.mainTexture.height;
+                    Rect UV(RectInt r, int offset) => new Rect(offset / w, Padding / h, r.width / w, r.height / h);
+                    var board = new StandeeBoard(layout, rig, new StandeeMask(front, a, false),
+                        new StandeeMask(back, b, true), UV(a, Padding), UV(b, a.width + Padding * 3), thickness, rearHands, handAngle);
+                    board.Create(root, folder, mat);
+                }
                 var avatar = root.AddComponent<VRCAvatarDescriptor>();
                 avatar.ViewPosition = new Vector3(0, height * eye, .04f);
+                if (layout != null) StandeeRig.Idle(avatar, folder, sway);
                 if (!root.GetComponent<PipelineManager>()) root.AddComponent<PipelineManager>();
                 string prefab = folder + "/" + name + ".prefab";
                 if (!PrefabUtility.SaveAsPrefabAsset(root, prefab)) throw new IOException("Prefab creation failed.");

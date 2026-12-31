@@ -8,24 +8,31 @@
 
 ### 아바타 테스트
 
-1. Windows에서 폐기 가능한 Unity 2022.3.22f1 Avatars 프로젝트(Base 및 Avatars 3.10.4)를 준비합니다. 독립형 2D2VRC와 Worlds SDK는 설치하지 않습니다.
-2. ZIP을 `Packages/io.github.mcase28.vcc-mcp/`에 풀고 `tests/StandeeSmoke.cs`를 `Assets/Editor/`, 패키지의 `Samples~/Navi/sheet.png`를 `Assets/Inputs/Navi.png`로 복사합니다.
-3. Unity 실행 인자로 `-batchmode -quit -projectPath <프로젝트> -executeMethod StandeeSmoke.Run -logFile <로그>`를 전달합니다. 그래픽 장치가 필요합니다. 매번 테스트 씬을 만들고 프로젝트 루트의 preview.png와 Navi.unitypackage를 갱신합니다.
-4. 로그에서 `[StandeeSmoke] PASS`와 종료 코드 0을 확인합니다. HTTP 초기화, VCC-MCP 서버와 아바타 가이드, 등신대 도구 4개만 노출, 월드 도구 거부, 평면 메시, 예제 불러오기, PNG 두 입력 방식의 결과 일치, 잘못된 입력 거부, 프리팹 검사, 씬 재개방, 렌더와 내보내기를 검사합니다. 실제 착용은 VRChat에서 확인합니다.
+1. Windows Unity 2022.3.22f1과 VRChat Avatars SDK 3.10.4 이상의 빈 테스트 프로젝트를 준비합니다. 실제 작업 중인 프로젝트에서 테스트를 실행하지 마세요.
+2. 기본 ZIP을 `Packages/io.github.mcase28.vcc-mcp/`에 풉니다. `tests/StandeeSmoke.cs`와 `tests/RigSmoke.cs`를 함께 `Assets/Editor/`로 복사합니다. 패키지의 `Samples~/Navi/sheet.png`를 `Assets/Inputs/Navi.png`로 복사합니다. 이 시트는 회귀 테스트용입니다. 제어판은 샘플을 가져오지 않습니다.
+3. Unity 실행 인자로 `-batchmode -quit -projectPath <프로젝트> -executeMethod StandeeSmoke.Run -logFile <로그>`를 전달합니다. Unity 렌더에는 그래픽 장치가 필요합니다.
+4. 로그에서 `[RigSmoke] PASS`, `[StandeeSmoke] PASS`와 종료 코드 0을 확인합니다. 서버의 실제 HTTP 초기화와 가이드, 2D와 3D 도구 각 4개 노출, 잘못된 입력 및 월드 도구 거부, 원화 두 입력 방식, 고정형 생성과 내보내기, 관절형의 3D 변환 거부를 검사합니다.
+5. `RigSmoke`는 SDK의 `AnalyzeIK`와 `proxy_idle`, `proxy_stand_point`, `proxy_sit`을 사용합니다. 본과 가중치, 손등 방향, 관절 보정, 팔 뻗기, 무릎 굽힘, 앉은 뒤 서 있는 자세로 복귀, 대기 흔들림과 이동·착석 시 중단을 확인합니다. SDK에서 내부 함수나 샘플 위치가 바뀌면 테스트 경로를 확인하세요.
+6. 프로젝트 루트의 `hands.png`는 왼쪽부터 35°·45°·55°이며 위는 정면, 아래는 측면입니다. `rig-preview.png`에서는 앞·사선·옆·뒤와 손 확대, 대기·팔 뻗기·착석을 확인합니다. `hands-default.png`는 기본값에서 양손과 측면 손등을 확대해 보여줍니다. `preview.png`와 `Navi.unitypackage`는 고정형 결과입니다.
+7. 에디터 종료 후 같은 테스트 프로젝트에서 `-executeMethod RigSmoke.Reload`를 실행합니다. `rig-test.json`에 기록된 프리팹을 새 세션에서 불러와 자세와 애니메이션을 다시 검사하고 `[RigSmoke] Reopened prefab PASS`를 확인합니다.
+
+#### VSeeFace와 Warudo 모듈 검증
+
+- `python scripts/build_vseeface.py`로 `dist/vseeface.zip`을 빌드합니다. [ouor/vrc-to-vrm 고정 커밋](https://github.com/ouor/vrc-to-vrm/tree/3b3e25f40970c915c31f5af7e6d89bc68d59b5d8)의 ZIP과 SHA-256을 대조합니다. 로컬 ZIP은 `--source <ZIP>`으로 지정합니다. MIT 고지와 변환 코드만 포함하고 네임스페이스를 분리하며 기존 결과 폴더를 덮어쓰지 않습니다.
+- 별도 Avatars SDK 3.10.7 테스트 프로젝트에 [3D 모듈 설치](../README.md#3d-아바타를-vseeface와-warudo로-내보내기)를 마치고 위 두 스크립트와 `tests/VSeeFaceSmoke.cs`를 함께 `Assets/Editor/`에 둡니다. 앞의 3단계 명령에서 `-executeMethod VSeeFaceSmoke.Run`을 사용합니다.
+- `[VSeeFaceSmoke] PASS`와 종료 코드 0을 확인합니다. 자체 생성한 Humanoid의 프리팹과 씬 인스턴스로 기본 호출, 공용, Warudo, VSeeFace를 검사합니다. UniVRM으로 네 파일을 다시 불러와 표정 8개 연결, 추가 블렌드셰이프 유지 여부, MToon과 SpringBone을 확인하고 원본 파일과 참조를 대조합니다. 이어서 Avatars SDK의 PC용 Robot Avatar 예제 씬을 열고 공용 VRM으로 변환해 다시 불러온 뒤 본, 표정, SpringBone을 검사합니다. 실제 방송 앱에서 외형과 트래킹을 따로 확인하세요.
 
 #### 2D 등신대 착석 확인
 
-전신 등신대는 본 없이 양면 평면으로 유지합니다. VR 트래커 연동은 제외합니다. 착석 동작은 아직 검증하지 않았으며 `StandeeSmoke`의 통과 범위에 포함되지 않습니다.
-
-1. VRChat에서 같은 등신대로 서기 → 착석 → 일어서기를 반복합니다. 일반 앉기 동작과 의자(VRCStation) 착석을 구분해 기록합니다.
-2. 본인 시점에서 눈높이 변화를 확인하고, 거울이나 다른 사용자 시점에서 허리와 좌석의 높이 차이, 하반신이 의자나 바닥을 뚫는 정도, 일어난 뒤 원래 위치로 돌아오는지 확인합니다.
-3. 원화의 허리 부근을 좌석 높이에 맞추는 방식은 후보입니다. 기본 동작을 확인한 뒤 조정이 필요한지 판단합니다. 검증 전에는 모든 원화에 같은 허리 높이 비율을 적용하지 않습니다.
+1. PC의 VRChat **Build & Test**에서 손을 내리고 거울로 앞과 옆에서 손등, 소매 연결, 판 두께를 확인합니다. 각 손으로 물건을 집고 뻗고 놓습니다. 컨트롤러 모드와 데스크톱을 구분해 기록합니다.
+2. 같은 등신대로 서기 → 착석 → 일어서기를 반복합니다. 일반 앉기와 의자(VRCStation) 착석을 구분합니다. 눈높이 변화, 허리와 좌석의 높이 차이, 무릎 방향과 발이 바닥을 뚫는 정도를 확인합니다.
+3. 일어선 뒤 원래 높이와 자세로 돌아오는지, 이동이나 착석 중에 추가 흔들림이 멈추는지 확인합니다. 어긋난 경우 원화의 관절 위치, 입력 방식, 정면과 측면 화면, Builder의 첫 오류를 기록합니다. SDK 포즈 재생으로는 실제 Pickup과 Station 연동을 확인할 수 없습니다.
 
 ## 릴리스 준비
 
 1. `Package/package.json`의 version과 url을 함께 변경합니다. 이미 공개한 버전의 ZIP은 교체하지 않습니다.
-2. 저장소 루트에서 `python scripts/build.py`를 실행합니다. Unity 패키지 ZIP이 dist에 만들어지고, index.json에는 이전 버전을 유지한 채 새 버전과 SHA-256이 추가됩니다.
-3. 아래 검증을 거쳐 변경사항을 커밋하고 해당 커밋에 `v<version>` 태그로 GitHub Release를 만듭니다. 생성된 ZIP을 이름 그대로 첨부합니다.
+2. 기본 패키지만 출시하면 `python scripts/build.py`를 실행합니다. VRM 모듈도 함께 출시하면 `python scripts/build_vseeface.py`로 모듈을 먼저 만들고 `python scripts/build.py --with-vrm`을 실행합니다. `dist/`에 ZIP이 생성되며 `index.json`에 이전 버전을 유지한 채 각 패키지의 새 버전과 SHA-256이 추가됩니다.
+3. 아래 검증을 거쳐 변경사항을 커밋하고 해당 커밋에 `v<version>` 태그로 GitHub Release를 만듭니다. 생성된 기본 ZIP과 함께 배포하는 선택 모듈 ZIP을 이름 그대로 첨부합니다. 공개 다운로드를 확인한 뒤 `main`의 목록을 갱신합니다.
 4. 인증 없이 공개 목록과 ZIP을 내려받아 해시를 확인합니다. VCC에서 목록을 새로고침하고 테스트 월드의 Manage Project에서 사용 가능한 버전을 확인합니다.
 
 ## 월드 통합 테스트
@@ -36,7 +43,7 @@
 2. 첫 설치는 새 프로젝트 경로에서 검증합니다. Unity Editor에 `-batchmode -nographics -projectPath <테스트 프로젝트 절대 경로> -executeMethod VccMcp.Editor.WorldSmoke.CheckSessionStartup -quit -logFile <시작 로그>`를 전달합니다. VCC 목록의 정식 버전 선택과 다른 저장소 제외를 검사합니다. 배치 모드에서 서버가 꺼져 있는지 확인한 뒤 일반 에디터의 시작 콜백을 직접 실행합니다. 첫 연결 키 발급 후 서버 시작, 수동 정지 유지 여부를 검사합니다.
 3. 이전 테스트에서 생성된 `test-project/Library/endpoint.txt`와 `verify.txt`가 남아 있다면 두 파일만 지웁니다. Unity Editor 실행 파일에 `-batchmode -nographics -projectPath <테스트 프로젝트 절대 경로> -executeMethod VccMcp.Editor.WorldSmoke.Start -logFile <로그 파일>`을 전달합니다. 새 세션에서 시작 검사를 반복합니다. 테스트가 직접 종료하므로 -quit은 사용하지 않습니다.
 4. `Library/endpoint.txt`가 생성된 후 별도의 터미널에서 Python MCP SDK 2.2.0으로 `python tests/smoke.py`를 실행합니다. MCP 연결, 월드 도구 18개와 단일 지침 리소스, 패키지 버전 일치, 월드 보호, 일괄 편집 롤백, SDK 에셋 배치, UdonSharp 연결과 씬 저장을 검사합니다. Unity 로그에서 `VCC-TEST PASS saved scene`과 종료 코드 0을 확인합니다.
-5. 앞의 Unity 명령에서 executeMethod를 `VccMcp.Editor.PlaySmoke.Start`로 바꿔 같은 프로젝트를 실행합니다. ClientSim에서 버튼 토글, 영역 진입과 퇴장, 좌석 위치를 확인하고 종료합니다. VRChat 클라이언트와 멀티플레이 동작은 별도 검증 대상입니다.
+5. 앞의 Unity 명령에서 executeMethod를 `VccMcp.Editor.PlaySmoke.Start`로 바꿔 같은 프로젝트를 실행합니다. ClientSim에서 버튼 토글, 영역 진입과 퇴장, 좌석 진입 및 하차 후 이동을 확인하고 종료합니다. VRChat 클라이언트와 멀티플레이 동작은 별도 검증 대상입니다.
 
 6. 그래픽 장치가 있는 에디터에서 5단계까지 끝난 같은 테스트 프로젝트를 사용합니다. `tests/EditorSmoke.cs`도 패키지의 Editor 폴더로 복사합니다. `-batchmode -projectPath <프로젝트 절대 경로> -executeMethod VccMcp.Editor.EditorSmoke.Start -logFile <로그 파일>`로 실행합니다. `-quit`과 `-nographics`는 제외합니다.
 7. `test-project/Library/editor-ready.txt`가 생기면 저장소 루트에서 `python tests/editor_smoke.py`를 실행합니다. 새 파일 가져오기, C# 및 UdonSharp 컴파일, 의도적인 C# 오류 검출과 복구, 로그 필터와 가림 처리, 도메인 재로드 후 같은 세션 유지, ClientSim 시작·종료, Play Mode 편집 거부, 두 종류의 PNG를 확인합니다. `Editor lifecycle PASS`와 Unity 종료 코드 0을 확인합니다. `Library/scene.png`와 `Library/game.png`에서 테스트 오브젝트를 확인할 수 있습니다.

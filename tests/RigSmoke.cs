@@ -1,0 +1,340 @@
+using System;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+using VRC.SDK3.Avatars.Components;
+using static StandeeSmoke;
+using Object = UnityEngine.Object;
+using Bone = UnityEngine.HumanBodyBones;
+
+internal static class RigSmoke
+{
+    const string Proxies = "Packages/com.vrchat.avatars/Samples/AV3 Demo Assets/Animation/ProxyAnim/";
+    static void Verify(bool ok, string reason)
+    {
+        if (!ok) throw new InvalidOperationException(reason);
+    }
+
+    static void CompareHands(string sheet)
+    {
+        const int w = 380, h = 410;
+        var camera = new GameObject("HandPreview").AddComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(.84f,.88f,.92f);
+        camera.orthographic = true;
+        camera.orthographicSize = .145f;
+        var target = RenderTexture.GetTemporary(w,h,24);
+        var previous = RenderTexture.active;
+        camera.targetTexture = target;
+        var image = new Texture2D(w*3,h*2,TextureFormat.RGB24,false);
+        try
+        {
+            int column = 0;
+            foreach (float angle in new[] {35f,45f,55f})
+            {
+                var result = Call("2davatar_build", new {sheet, name = "Hands", handAngle = angle, sway = 0});
+                var report = result["validation"];
+                Verify(!(bool)report["idle"] && Mathf.Abs((float)report["handDegrees"]-angle) < .02f, "Hand angles");
+                string path = (string)result["prefab"];
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path));
+                try
+                {
+                    var wrist = go.GetComponent<Animator>().GetBoneTransform(Bone.RightHand);
+                    var center = wrist.position + Vector3.down * .05f;
+                    for (int i = 0; i <= 1; i++)
+                    {
+                        camera.transform.position = center + (i == 0 ? Vector3.forward : Vector3.right) * 3;
+                        camera.transform.LookAt(center);
+                        camera.Render();
+                        RenderTexture.active = target;
+                        image.ReadPixels(new Rect(0,0,w,h),w*column,h*(1-i));
+                    }
+                    column++;
+                }
+                finally { Object.DestroyImmediate(go); }
+                AssetDatabase.DeleteAsset(Path.GetDirectoryName(path).Replace('\\','/'));
+            }
+            File.WriteAllBytes("hands.png", image.EncodeToPNG());
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            camera.targetTexture = null;
+            RenderTexture.ReleaseTemporary(target);
+            Object.DestroyImmediate(camera.gameObject);
+            Object.DestroyImmediate(image);
+        }
+    }
+
+    internal static void CheckOptions(string front, string back)
+    {
+        var inspection = Call("2davatar_inspect", new {front, back});
+        var wrist = (JArray)inspection["joints"]["rightWrist"];
+        var joints = new { rightWrist = new[] {(float)wrist[0] + .006f, (float)wrist[1] + .001f} };
+        foreach (float angle in new[] {0f,45f,90f})
+        {
+            var result = Call("2davatar_build", new {front, back, name = "RearHand", handAngle = angle,
+                handBack = "back", sway = 0, thickness = .003f, joints});
+            string path = (string)result["prefab"];
+            var validation = result["validation"];
+            Verify(!(bool)validation["idle"] && Mathf.Abs((float)validation["handDegrees"]-angle) < .02f &&
+                Mathf.Abs((float)validation["thickness"] - .003f) < .00001f, "Thickness or hand rotation override");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var renderer = prefab.GetComponentInChildren<SkinnedMeshRenderer>();
+            var mesh = renderer.sharedMesh;
+            var positions = mesh.vertices;
+            var weights = mesh.boneWeights;
+            var uv = mesh.uv;
+            foreach (string name in new[] {"LeftHand", "RightHand"})
+            {
+                int hand = Array.FindIndex(renderer.bones, b => b.name == name);
+                if (name == "RightHand")
+                {
+                    float x = mesh.bounds.size.y * (float)inspection["front"][2] / (float)inspection["front"][3] * (.5f - joints.rightWrist[0]);
+                    Verify(Mathf.Abs(renderer.bones[hand].position.x - x) < .001f, "Wrist override");
+                }
+                int index = Array.FindIndex(weights, w => w.boneIndex0 == hand);
+                var outward = (positions[index] - positions[index+2]).normalized;
+                float sign = name == "LeftHand" ? -1 : 1;
+                var expected = Quaternion.Euler(0,sign*angle,0) * Vector3.forward;
+                Verify(Vector3.Distance(outward,expected) < .001f && uv[index].x > .50f && uv[index+2].x < .50f,
+                    "Hand back must face forward and outward without mirroring the wrist position");
+            }
+            AssetDatabase.DeleteAsset(Path.GetDirectoryName(path).Replace('\\','/'));
+        }
+        Debug.Log("[RigSmoke] Rear hand artwork, wrist override, 0/45/90 degrees PASS");
+    }
+
+    internal static void Check(string sheet, JObject inspection)
+    {
+        Call("2davatar_build", new {sheet, name = "Bad", joints = new { leftWrist = new[] { .1f, .5f } } }, true);
+        Call("2davatar_build", new {sheet, name = "Bad", thickness = 0}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", handAngle = 91}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", handBack = "side"}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", sway = -.1f}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", joints = new { leftHip = new[] {.64f,.50f}, rightHip = new[] {.36f,.55f} }}, true);
+        CompareHands(sheet);
+        var result = Call("2davatar_build", new {sheet, name = "RigTest"});
+        string path = (string)result["prefab"];
+        var report = Call("2davatar_validate", new {prefab = path});
+        Verify((bool)report["humanoid"] && (int)report["bones"] == 19 && (int)report["fingerBones"] == 0 &&
+            (bool)report["idle"] && Mathf.Abs((float)report["handDegrees"]-45f) < .02f, "Rig report");
+        Call("3davatar_export", new {prefab = path, author = "Fixture", target = "both"}, true);
+        CheckPose(path, (float)report["height"], (float)inspection["joints"]["leftWrist"][1]);
+        File.WriteAllText("rig-test.json", new JObject {["path"] = path, ["height"] = report["height"],
+            ["wristY"] = inspection["joints"]["leftWrist"][1]}.ToString());
+    }
+
+    // Invoke in a separate Unity session, with the same disposable project.
+    public static void Reload()
+    {
+        Verify(Application.isBatchMode, "Disposable batch project only");
+        var saved = JObject.Parse(File.ReadAllText("rig-test.json"));
+        string path = (string)saved["path"];
+        Verify(path.StartsWith("Assets/2D2VRC/Generated/RigTest") && !path.Contains("..") && path.EndsWith("/RigTest.prefab"), "Invalid fixture");
+        UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+            UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
+        CheckPose(path, (float)saved["height"], (float)saved["wristY"]);
+        Debug.Log("[RigSmoke] Reopened prefab PASS");
+    }
+
+    static void CheckPose(string path, float height, float wristY)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        try
+        {
+            var animator = go.GetComponent<Animator>();
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            var renderer = go.GetComponentInChildren<SkinnedMeshRenderer>();
+            var desc = go.GetComponent<VRCAvatarDescriptor>();
+            Verify(animator.avatar && animator.avatar.isHuman && animator.avatar.isValid && renderer.sharedMesh &&
+                renderer.sharedMaterials.All(m => m && m.mainTexture), "Missing rig asset");
+            var builder = new VRC.SDK3A.Editor.VRCSdkControlPanelAvatarBuilder();
+            var analyze = builder.GetType().GetMethod("AnalyzeIK", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Verify(analyze != null && (bool)analyze.Invoke(builder, new object[] {desc, animator}), "VRChat IK validation failed");
+            Debug.Log("[RigSmoke] VRChat SDK AnalyzeIK PASS");
+            Transform T(Bone bone) => animator.GetBoneTransform(bone);
+            foreach (var bone in new[] {Bone.Neck, Bone.LeftShoulder, Bone.RightShoulder})
+                Verify(T(bone).parent == T(Bone.Chest), "Chest hierarchy");
+            foreach (var bone in new[] {Bone.LeftHand,Bone.RightHand,Bone.LeftFoot,Bone.RightFoot})
+                Verify(T(bone) && T(bone).childCount == 0, "End bone missing or unexpected fingers");
+            Verify(Mathf.Abs(T(Bone.LeftHand).position.y - height*wristY) < .001f, "Wrist placement");
+            var controller = (AnimatorController)desc.baseAnimationLayers.Single(l =>
+                l.type == VRCAvatarDescriptor.AnimLayerType.Additive).animatorController;
+            Verify(desc.specialAnimationLayers.All(l => l.isDefault) && controller &&
+                controller.animationClips.Length == 1 && controller.animationClips[0].isLooping, "Motion defaults");
+            var idle = controller.animationClips[0];
+            Verify(AnimationUtility.GetCurveBindings(idle).Length == 4 && idle.humanMotion, "Expected four muscle curves");
+            var preview = new Texture2D(4*440, 2*800, TextureFormat.RGB24, false);
+            var camera = new GameObject("RigPreview").AddComponent<Camera>();
+            camera.orthographic = true;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(.82f,.86f,.91f);
+            var target = RenderTexture.GetTemporary(440, 800, 24);
+            camera.targetTexture = target;
+            var previous = RenderTexture.active;
+            void Render(int index, float angle, Vector3? at = null, float size = .91f)
+            {
+                var center = at ?? new Vector3(0,height*.5f,0);
+                camera.orthographicSize = size;
+                camera.transform.position = center + Quaternion.Euler(0,angle,0) * Vector3.forward * 3;
+                camera.transform.LookAt(center);
+                var bakedView = new Mesh();
+                renderer.BakeMesh(bakedView);
+                var display = new GameObject("BakedView");
+                display.transform.SetParent(renderer.transform, false);
+                display.AddComponent<MeshFilter>().sharedMesh = bakedView;
+                display.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
+                renderer.enabled = false;
+                camera.Render();
+                renderer.enabled = true;
+                Object.DestroyImmediate(display);
+                Object.DestroyImmediate(bakedView);
+                RenderTexture.active = target;
+                preview.ReadPixels(new Rect(0,0,440,800),440*(index%4),800*(1-index/4));
+            }
+            try
+            {
+                var proof = new Texture2D(1160, 444, TextureFormat.RGB24, false);
+                try
+                {
+                    void Detail(int x, int width, Vector3 center, Vector3 direction, float size)
+                    {
+                        var detail = RenderTexture.GetTemporary(width, proof.height, 24);
+                        try
+                        {
+                            camera.targetTexture = detail;
+                            camera.orthographicSize = size;
+                            camera.transform.position = center + direction * 3;
+                            camera.transform.LookAt(center);
+                            camera.Render();
+                            RenderTexture.active = detail;
+                            proof.ReadPixels(new Rect(0, 0, width, proof.height), x, 0);
+                        }
+                        finally
+                        {
+                            camera.targetTexture = target;
+                            RenderTexture.active = previous;
+                            RenderTexture.ReleaseTemporary(detail);
+                        }
+                    }
+                    Detail(0, 802, Vector3.up * .892f, Vector3.forward, .206f);
+                    Detail(802, 358, T(Bone.RightHand).position + Vector3.down*.043f, Vector3.right, .153f);
+                    File.WriteAllBytes("hands-default.png", proof.EncodeToPNG());
+                }
+                finally { Object.DestroyImmediate(proof); }
+                Render(0,0); Render(1,50); Render(2,90); Render(3,180);
+                Render(4,90,T(Bone.RightHand).position + Vector3.down*.048f,.19f);
+                var graph = PlayableGraph.Create("Rig retarget test");
+                try
+                {
+                    graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                    var output = AnimationPlayableOutput.Create(graph,"Motion",animator);
+                    var mixer = AnimationLayerMixerPlayable.Create(graph,2);
+                    output.SetSourcePlayable(mixer);
+                    var sway = AnimatorControllerPlayable.Create(graph,controller);
+                    graph.Connect(sway,0,mixer,1);
+                    mixer.SetLayerAdditive(1,true);
+                    graph.Play();
+                    Vector3 neutralHand = default, neutralHip = default, neutralFoot = default;
+                    void Motion(string action, float normalized, int index, float yaw)
+                    {
+                        var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(Proxies + "proxy_" + action + ".anim");
+                        Verify(clip && clip.humanMotion,"Missing VRChat SDK humanoid clip " + action);
+                        var main = AnimationClipPlayable.Create(graph,clip);
+                        main.SetApplyFootIK(false);
+                        main.SetTime(clip.length * normalized);
+                        main.SetSpeed(0);
+                        graph.Connect(main,0,mixer,0);
+                        mixer.SetInputWeight(0,1);
+                        mixer.SetInputWeight(1,0);
+                        graph.Evaluate(0);
+                        var hip = T(Bone.Hips).position;
+                        var knee = T(Bone.LeftLowerLeg).position;
+                        var ankle = T(Bone.LeftFoot).position;
+                        var hand = T(Bone.RightHand).position;
+                        var left = T(Bone.LeftHand).position;
+                        var bend = Vector3.Angle(knee - hip,ankle - knee);
+                        Debug.Log($"[RigSmoke] {action} hip={hip:F3} knee={knee:F3} foot={ankle:F3} knee bend={bend:F1} R={hand:F3} L={left:F3}");
+                        var baked = new Mesh();
+                        renderer.BakeMesh(baked);
+                        Debug.Log($"[RigSmoke] mesh {baked.bounds.min:F3} .. {baked.bounds.max:F3}");
+                        var center = renderer.transform.TransformPoint(baked.bounds.center);
+                        if (index >= 0) Render(index,yaw,center,Mathf.Max(.87f,baked.bounds.size.y*.55f));
+                        var bounds = baked.bounds;
+                        Object.DestroyImmediate(baked);
+                        Verify(Mathf.Abs(bounds.min.y) < .05f && bounds.max.y > 1.2f, "Feet or head out of place");
+                        if (action == "stand_point")
+                        {
+                            Verify(hand.z - neutralHand.z > .20f && bounds.max.z > hand.z + .05f, "Hand or plate did not reach forward");
+                        }
+                        if (action == "sit")
+                        {
+                            Verify(bend > 60 && bend < 110 && neutralHip.y - hip.y > .25f && ankle.z - neutralFoot.z > .2f,
+                                "Seated legs or hips did not bend");
+                            Verify(bounds.max.y < 1.42f, "Mesh did not follow seated skeleton");
+                        }
+                        if (index < 0)
+                        {
+                            Verify(Vector3.Distance(neutralHip, hip) < .001f && Vector3.Distance(neutralFoot,ankle) < .001f &&
+                                Vector3.Distance(neutralHand,hand) < .001f, "Did not recover from seated pose");
+                            Debug.Log("[RigSmoke] Return to standing PASS");
+                        }
+                        else if (action == "idle")
+                        {
+                            neutralHand = hand;
+                            neutralHip = hip;
+                            neutralFoot = ankle;
+                            mixer.SetInputWeight(1,1);
+                            sway.Play("Idle",0,.25f);
+                            graph.Evaluate(0);
+                            Debug.Log($"[RigSmoke] sway {T(Bone.LeftFoot).position:F4} knee {T(Bone.LeftLowerLeg).position:F4} hip {T(Bone.Hips).position:F4}");
+                            var wristDelta = Vector3.Distance(hand,T(Bone.RightHand).position);
+                            var footDelta = Vector3.Distance(ankle,T(Bone.LeftFoot).position);
+                            Verify(wristDelta > .0001f && wristDelta < .003f && footDelta > .00003f && footDelta < .002f, "Sway amplitude");
+                            Debug.Log($"[RigSmoke] idle sway, wrist {1000*wristDelta:F3} mm foot {1000*footDelta:F3} mm");
+                            void WaitForState(string state)
+                            {
+                                for (int step=0; step<24; ++step) graph.Evaluate(1/60f);
+                                Verify(sway.GetCurrentAnimatorStateInfo(0).IsName(state), "Expected " + state);
+                            }
+                            sway.SetBool("Seated",true);
+                            WaitForState("Moving or seated");
+                            Verify(Vector3.Distance(ankle,T(Bone.LeftFoot).position) < .002f, "Sitting idle suppression");
+                            sway.SetBool("Seated",false);
+                            WaitForState("Idle");
+                            sway.SetFloat("VelocityMagnitude",.3f);
+                            WaitForState("Moving or seated");
+                            sway.SetFloat("VelocityMagnitude",0);
+                            WaitForState("Idle");
+                        }
+                        graph.Disconnect(mixer,0);
+                        main.Destroy();
+                    }
+                    Motion("idle",.25f,5,0);
+                    Motion("stand_point",.5f,6,60);
+                    Motion("sit",.5f,7,65);
+                    Motion("idle",.25f,-1,0);
+                }
+                finally {graph.Destroy();}
+                File.WriteAllBytes("rig-preview.png",preview.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(camera.gameObject);
+                Object.DestroyImmediate(preview);
+            }
+        }
+        finally {Object.DestroyImmediate(go);}
+        Debug.Log("[RigSmoke] PASS");
+    }
+}

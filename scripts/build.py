@@ -10,7 +10,9 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
 parser = argparse.ArgumentParser()
-parser.add_argument("--archive-only", action="store_true", help="Build without advertising an unpublished release")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--archive-only", action="store_true", help="Build without advertising an unpublished release")
+mode.add_argument("--with-vrm", action="store_true", help="Also list the matching ZIP from build_vseeface.py")
 args = parser.parse_args()
 package = Path("Package")
 manifest = json.loads((package / "package.json").read_text(encoding="utf-8"))
@@ -54,5 +56,22 @@ data = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {
     "author": "MCASE28", "packages": {name: {"versions": {}}}
 }
 data["packages"][name]["versions"][version] = {**manifest, "zipSHA256": digest}
+if args.with_vrm:
+    module = dist / "vseeface.zip"
+    with zipfile.ZipFile(module) as z:
+        info = json.loads(z.read("package.json"))
+        if info["name"] != name + ".vseeface" or info["version"] != version or \
+                info.get("vpmDependencies", {}).get(name) != ">=" + version or \
+                z.read("Editor/Bridge.cs").decode("utf-8") != (root / "VSeeFace/Bridge.cs").read_text("utf-8"):
+            raise ValueError("Rebuild the matching VRM module with scripts/build_vseeface.py")
+        if z.testzip() or "Third Party Notices.md" not in z.namelist():
+            raise ValueError("Invalid VRM archive or missing third-party notices")
+    module_digest = hashlib.sha256(module.read_bytes()).hexdigest().upper()
+    data["packages"].setdefault(info["name"], {"versions": {}})["versions"][version] = {
+        **info, "author": manifest["author"], "documentationUrl": manifest["documentationUrl"],
+        "description": "VRChat 아바타를 VSeeFace와 Warudo용 VRM 0.x로 내보내는 선택 모듈입니다. UniVRM 0.131.2 (VRM 0.x)를 별도로 설치하세요.",
+        "url": f"{repo}/releases/download/v{version}/{module.name}", "zipSHA256": module_digest
+    }
+    print(module, module_digest)
 index.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 print(archive, digest)

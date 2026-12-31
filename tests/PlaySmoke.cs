@@ -84,12 +84,28 @@ namespace VccMcp.Editor
                     step++;
                     since = EditorApplication.timeSinceStartup;
                 }
-                else
+                else if (step == 3)
                 {
                     var p = player.GetPosition();
                     Debug.Log("VCC-TEST seat position " + p);
                     if (Mathf.Abs(p.x - 2f) > .2f || Mathf.Abs(p.z - 1f) > .2f) throw new Exception("Seat entry failed");
                     Debug.Log("VCC-TEST ClientSim station PASS");
+                    // Leave before teardown, while the ClientSim player API is still alive.
+                    GameObject.Find("Seat").GetComponent<VRC.SDK3.Components.VRCStation>().ExitStation(player);
+                    step++;
+                    since = EditorApplication.timeSinceStartup;
+                }
+                else if (step == 4)
+                {
+                    player.TeleportTo(Vector3.zero, Quaternion.identity);
+                    step++;
+                    since = EditorApplication.timeSinceStartup;
+                }
+                else
+                {
+                    var p = player.GetPosition();
+                    if (Mathf.Abs(p.x) > .2f || Mathf.Abs(p.z) > .2f) throw new Exception("Seat exit failed");
+                    Debug.Log("VCC-TEST ClientSim station exit PASS");
                     Done(0);
                 }
             }
