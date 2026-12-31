@@ -95,6 +95,10 @@ public static class StandeeSmoke
                 "3davatar_status", "3davatar_inspect", "3davatar_export", "3davatar_validate",
                 "3davatar_outfit_inspect", "3davatar_outfit_apply", "3davatar_outfit_validate" };
             var tools = Request("tools/list")["result"]["tools"];
+            Require(guide.Contains("prefabQuery") && tools.Single(t => (string)t["name"] == "3davatar_status")
+                ["inputSchema"]["properties"]["prefabQuery"] != null, "Missing optional prefab search");
+            foreach (var term in new[] { "Shinano", "시나노", "Classical Dress", "Melty Phantasma" })
+                Require((guide + tools).IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0, "Sample-specific instructions");
             var names = tools.Select(t => (string)t["name"]).ToArray();
             var build = tools.Single(t => (string)t["name"] == "2davatar_build")["inputSchema"]["properties"];
             var foot = build["footAngle"];
@@ -113,6 +117,12 @@ public static class StandeeSmoke
             Require((string)conversion["target"]["statusTool"] == "3davatar_status" && conversion["converterInstalled"] != null, "Missing converter diagnostics");
             Call("3davatar_validate", new { vrm = "Assets/VSeeFace/../missing.vrm" }, true);
             Require(conversion["outfit"]?["available"] != null, "Missing outfit diagnostics");
+            Require(conversion["prefabs"] == null && conversion["outfit"]["shinano"] == null &&
+                conversion["outfit"]["examples"] == null, "Status should not search for test assets");
+            foreach (var query in new object[] { 1, "  ", new string('x', 129) })
+                Call("3davatar_status", new { prefabQuery = query }, true);
+            var empty = Call("3davatar_status", new { prefabQuery = "VccMcpAbsentPrefab-test t:Prefab" })["prefabs"];
+            Require((int)empty["total"] == 0 && !empty["paths"].Any(), "Expected literal prefab search");
             Call("3davatar_outfit_validate", new { prefab = "Assets/VCC-MCP/Outfits/../bad.prefab", outfit = "bad" }, true);
             if (onlyExtension) { conversionTest(); return; }
             var window = Type.GetType("VccMcp.Editor.StandeePanel, VccMcp.Avatar.Editor", true);
@@ -144,6 +154,10 @@ public static class StandeeSmoke
             RigSmoke.Check(Input, inspection);
             var result = Call("2davatar_build", new { sheet = Input, rigged = false, name = "Navi", height = 1.65, eye = .89, place = true });
             string path = (string)result["prefab"];
+            var selection = Selection.activeObject;
+            var match = Call("3davatar_status", new { prefabQuery = path.ToUpperInvariant().Replace('/', '\\') })["prefabs"];
+            Require((int)match["total"] == 1 && (string)match["paths"].Single() == path &&
+                Selection.activeObject == selection, "Prefab search should find a path without changing selection");
             var check = Call("2davatar_validate", new { prefab = path });
             Require(!(bool)Call("3davatar_inspect", new { prefab = path })["humanoid"], "Flat standee must not convert");
             Call("3davatar_export", new { prefab = path, author = "Test" }, true);

@@ -42,8 +42,13 @@ public static class OutfitSmoke
         PrefabUtility.RecordPrefabInstancePropertyModifications(original.GetComponent<PipelineManager>());
         Require(EditorSceneManager.SaveScene(scene, AssetDatabase.GenerateUniqueAssetPath("Assets/Outfit-Test-Input.unity")), "Save input scene");
         var status = StandeeSmoke.Call("3davatar_status", new {})["outfit"];
-        Require((bool)status["available"] && status["shinano"].Values<string>().Contains(Shinano), "Missing outfit support");
-        var examples = status["examples"].Values<string>().ToArray();
+        Require((bool)status["available"] && status["shinano"] == null && status["examples"] == null, "Unexpected outfit status");
+        string[] Search(string term) => StandeeSmoke.Call("3davatar_status", new { prefabQuery = term })
+            ["prefabs"]["paths"].Values<string>().ToArray();
+        Require(Search("Shinano").First() == Shinano, "Expected exact prefab name first");
+        var examples = new[] { "ClassicalDress", "sinanotora22", "Melty Phantasma_Shinano" }
+            .SelectMany(term => Search(term).Where(p => Path.GetFileNameWithoutExtension(p).StartsWith(term, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
         Require(examples.Length == 18 && Cases.All(examples.Contains), "Unexpected outfit list " + string.Join(", ", examples));
         var states = examples.Append(Shinano).ToDictionary(p => p, File.ReadAllBytes);
         foreach (string outfit in examples)
@@ -72,7 +77,7 @@ public static class OutfitSmoke
             object args = outfit == DD ? new { instanceId = original.GetInstanceID(), outfit } : new { prefab = Shinano, outfit };
             var plan = Call("inspect", args);
             Require((bool)plan["binding"]["added"] == (outfit == DD), "MA author setup");
-            Require((int)plan["binding"]["bones"] > 10 && (string)plan["profile"] == "Shinano", "Rig mapping");
+            Require((int)plan["binding"]["bones"] > 10 && (string)plan["profile"] == "Humanoid" && (bool)plan["presetMatched"], "Rig mapping");
             Require(plan["hidden"].Values<string>().Contains("Cloth_boots") == (outfit == Melty), "Existing boots");
             Require(plan["hidden"].Values<string>().Contains("Cloth_tights") == (outfit == Melty), "Existing tights");
             var output = Call("apply", args);

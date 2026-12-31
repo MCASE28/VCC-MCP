@@ -58,7 +58,9 @@ namespace VccMcp.Editor
         static readonly object instanceId = new { type = "integer", description = "Scene avatar ID from 3davatar_status, omit for prefab" };
         internal static readonly object[] Catalog =
         {
-            StandeeTools.Tool(Prefix + "status", "List scene avatars, outfit support and VRM converter availability.", new {}),
+            StandeeTools.Tool(Prefix + "status", "List scene avatars, outfit support and VRM converter availability.",
+                new { prefabQuery = new { type = "string", minLength = 1, maxLength = 128,
+                    description = "Optional literal text in an Assets/ prefab path. Returns up to 50 paths, without loading or selecting a prefab." } }),
             StandeeTools.Tool(Prefix + "inspect", "Inspect one existing VRChat avatar and face mappings.", new { prefab, instanceId }),
             StandeeTools.Tool(Prefix + "export", "Export a VRM 0.x for VSeeFace, Warudo or both. All targets require the optional VRM module.",
                 new { prefab, instanceId, author = new { type = "string" }, title = new { type = "string" },
@@ -66,6 +68,20 @@ namespace VccMcp.Editor
             StandeeTools.Tool(Prefix + "validate", "Inspect an exported VRM 0.x container and tracking bindings.",
                 new { vrm = new { type = "string" } }, "vrm")
         };
+
+        static JObject FindPrefabs(JToken input)
+        {
+            if (input.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)input) || ((string)input).Length > 128)
+                throw new ArgumentException("prefabQuery에 프리팹 이름이나 폴더명 일부를 1~128자로 지정하세요.");
+            string query = ((string)input).Trim().Replace('\\', '/');
+            var matches = AssetDatabase.FindAssets("t:Prefab", new[] { "Assets" })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => p.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) &&
+                    p.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                .OrderByDescending(p => string.Equals(Path.GetFileNameWithoutExtension(p), query, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(p => p, StringComparer.Ordinal).ToArray();
+            return JObject.FromObject(new { total = matches.Length, paths = matches.Take(50) });
+        }
 
         internal static object Call(string name, JObject args)
         {
@@ -77,6 +93,7 @@ namespace VccMcp.Editor
                     status["target"]["statusTool"] = Prefix + "status";
                     status["converterInstalled"] = Installed;
                     status["outfit"] = JObject.FromObject(OutfitTools.Status);
+                    if (args["prefabQuery"] != null) status["prefabs"] = FindPrefabs(args["prefabQuery"]);
                     status["requirements"] = "VCC-MCP VRM module, UniVRM 0.131.2 (VRM0), lilToon >=2.3.4";
                     status["dependencies"] = JObject.FromObject(Dependencies());
                     status["destinations"] = new JArray("both", "warudo", "vseeface");

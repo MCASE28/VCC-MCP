@@ -2,7 +2,7 @@
 
 Unity 2022.3에서 VRChat 월드를 편집하거나 아바타를 제작하는 MCP 패키지입니다. Worlds 프로젝트는 월드 도구 18개, Avatars 프로젝트는 2D 등신대 도구 4개, 3D 의상 도구 3개와 기존 3D 상태 조회·VRM 변환 도구 4개를 제공합니다. 모두 같은 제어판과 `vcc_mcp` 설정을 사용합니다.
 
-[**VCC-MCP 1.5.0**](https://github.com/MCASE28/VCC-MCP/releases/tag/v1.5.0)에서 아바타 제어판의 첫 줄은 **서버 / 세션**, 둘째 줄은 **2D 등신대 제작 / 3D 뚜따 / 3D 컨버팅**입니다. [3D 뚜따](#3d-뚜따)에서 시나노에 전용 의상을 입힌 모습을 미리 보고 별도 프리팹으로 저장할 수 있습니다.
+[**VCC-MCP 1.5.1**](https://github.com/MCASE28/VCC-MCP/releases/tag/v1.5.1)에서 아바타 제어판의 첫 줄은 **서버 / 세션**, 둘째 줄은 **2D 등신대 제작 / 3D 뚜따 / 3D 컨버팅**입니다. [3D 뚜따](#3d-뚜따)에서 아바타에 맞는 의상을 입혀 미리 보고 별도 프리팹으로 저장할 수 있습니다.
 
 [**VCC-MCP 1.4.0**](https://github.com/MCASE28/VCC-MCP/releases/tag/v1.4.0)에서는 관절형 등신대의 발등 각도와 앞코 길이를 따로 조절할 수 있습니다. [자세 테스트](#관절이-벌어질-때의-작업-기준)에서 **발 확대**를 켜면 걷고 뛸 때 양발과 밑창을 정면·사선·측면에서 확인할 수 있습니다. 기존 프리팹에는 자동 적용되지 않습니다.
 
@@ -10,7 +10,7 @@ Unity 2022.3에서 VRChat 월드를 편집하거나 아바타를 제작하는 MC
 
 ## 로컬 ZIP으로 사용하기
 
-Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 [기본 패키지 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.5.0/io.github.mcase28.vcc-mcp-1.5.0.zip)을 풉니다. 이 폴더 바로 아래에 `package.json`이 있어야 합니다. 기존 패키지가 있다면 중복 설치하지 마세요.
+Unity를 닫고 프로젝트의 `Packages/io.github.mcase28.vcc-mcp/` 폴더에 [기본 패키지 ZIP](https://github.com/MCASE28/VCC-MCP/releases/download/v1.5.1/io.github.mcase28.vcc-mcp-1.5.1.zip)을 풉니다. 이 폴더 바로 아래에 `package.json`이 있어야 합니다. 기존 패키지가 있다면 중복 설치하지 마세요.
 
 ## VCC에서 설치하기
 
@@ -47,23 +47,23 @@ Unity가 프로젝트를 열거나 스크립트를 다시 로드할 때 설치�
 
 ## 3D 뚜따
 
-아바타와 그 체형에 맞춰 제작된 의상 프리팹을 결합합니다. 시나노 1.02를 기준으로 기본 의상 숨김과 관통 보정값을 추천합니다. 다른 Humanoid에는 기본 의상을 유지하며 숨길 메시를 직접 선택할 수 있습니다. 다른 체형용 의상을 다시 모델링하거나 웨이트를 이식하는 기능은 없습니다.
+Humanoid 아바타와 해당 체형에 맞게 제작한 의상 프리팹을 결합합니다. 지원하는 조합에는 기존 의상 숨김과 관통 보정값을 추천합니다. 추천값이 없으면 기존 메시와 체형을 유지하며 직접 설정할 수 있습니다. 다른 체형용 의상을 다시 모델링하거나 웨이트를 이식하지 않습니다.
 
-1. Avatars 프로젝트에 [Modular Avatar](https://modular-avatar.nadena.dev/) 1.12 이상과 호환되는 NDMF, 의상에서 요구하는 셰이더를 준비합니다. 시나노 착장은 Modular Avatar 1.17.1, NDMF 1.14.0, lilToon 2.4.1 조합으로 검사했습니다. VRM 변환 모듈은 필요 없습니다. 아바타와 의상을 각 제작자의 안내에 따라 가져옵니다. 모델과 의상은 VCC-MCP에 포함되지 않습니다.
-2. **Tools → VCC-MCP → Control Panel → 3D 뚜따**에서 **프로젝트에서 시나노 의상 찾기**를 누릅니다. 가져온 [Classical Dress](https://booth.pm/ja/items/9042198), [Day dreaming의 万能服LOVEしなの！](https://booth.pm/ja/items/6175841), [Melty Phantasma](https://booth.pm/ja/items/8479073) 중 사용할 프리팹을 고릅니다. `Shinano.prefab`이 하나이고 아바타 칸이 비어 있으면 함께 선택됩니다. 씬의 아바타 또는 프로젝트의 아바타와 의상 프리팹을 직접 넣어도 됩니다.
-3. **의상 호환성 검사**에서 본과 체형 연결, 숨길 기존 메시, `Body_base`의 `Shrink_*` 키를 확인합니다. 기존 MA Merge Armature는 유지하고, 연결이 없는 전용 의상은 공통 본 경로를 확인해 MA 연결을 추가합니다. 기본 드레스를 숨기면 DD를 제외하고 코르셋 보정을 해제합니다. Classical Dress는 앞쪽 PhysBone 5개의 착석 보정을 끄면 제작자 설정을 유지합니다.
+1. Avatars 프로젝트에 [Modular Avatar](https://modular-avatar.nadena.dev/) 1.12 이상과 호환되는 NDMF, 의상에 필요한 셰이더를 설치합니다. VRM 변환 모듈은 필요 없습니다. 아바타와 의상은 각 제작자의 안내에 따라 가져오세요. 모델과 의상은 VCC-MCP에 포함되지 않습니다.
+2. **Tools → VCC-MCP → Control Panel → 3D 뚜따**에서 **아바타** 칸에 씬의 아바타나 프로젝트의 아바타 프리팹을 지정합니다. **의상 프리팹** 칸에는 프로젝트의 의상을 드래그하거나 오른쪽 선택 버튼으로 검색해 넣습니다.
+3. **의상 호환성 검사**에서 본과 체형 연결을 확인합니다. 기존 MA Merge Armature는 유지하며, 연결이 없는 의상은 공통 본 경로를 확인해 MA 연결을 추가합니다. 겹치는 기존 메시를 선택해 숨기고 사용 가능한 관통 보정 키를 조정하세요. 착석 보정이 표시되는 경우 체크를 해제하면 의상 제작자의 물리 설정을 유지합니다.
 4. **착장 미리보기**로 저장 전에 기본 자세를 확인합니다. 드래그로 회전하고 우클릭 드래그로 이동하며 휠로 확대합니다. 색상이나 설정을 바꾼 뒤 버튼을 다시 누르면 같은 시점에서 비교할 수 있습니다.
 5. **착장 사본 만들기**는 `Assets/VCC-MCP/Outfits/`에 고유 이름으로 프리팹을 저장하고 다시 검사합니다. 원본과 현재 씬은 유지하고 사본의 업로드 ID를 비웁니다. 사본은 의상 프리팹과 원본 리소스를 계속 참조하므로 해당 에셋을 유지하세요.
 6. **씬에 배치**하면 생성한 사본을 씬에 추가합니다. 이 배치는 Undo로 되돌릴 수 있습니다. Play Mode에서 팔·소매, 보행, 착석과 기존 FX 토글을 확인하세요. 기존 메뉴나 애니메이션은 다시 작성하지 않으며 정적 연결 검사로 모든 동작의 관통을 판정할 수는 없습니다.
 
 | MCP 도구 | 입력과 결과 |
 | --- | --- |
-| `3davatar_status` | `outfit.available`로 MA 연결 지원을 확인하고 `outfit.shinano`와 `outfit.examples`에서 가져온 프리팹 경로를 조회 |
+| `3davatar_status` | 씬의 `avatars`와 `outfit.available`을 확인. 선택적으로 `prefabQuery`에 이름이나 폴더명 일부를 전달하면 `Assets/` 아래의 프리팹 검색 결과 `prefabs.total`과 `prefabs.paths`를 반환 (최대 50개). 호환성은 별도 검사 |
 | `3davatar_outfit_inspect` | 아바타 `prefab` 또는 씬 `instanceId` 하나와 의상 `outfit`을 전달. 임시 사본에서 본 연결과 추천값 `hidden`, `shrink`, `adjustSkirt`를 검사 |
 | `3davatar_outfit_apply` | 검사와 같은 입력으로 새 프리팹을 생성하고 `prefab` 경로와 `validation`을 반환 |
 | `3davatar_outfit_validate` | 생성된 `prefab` 경로와 원래 `outfit` 경로로 프리팹 참조, 본, 체형 연결, 활성 메시와 업로드 ID를 재검사 |
 
-경로는 `Assets/`로 시작하는 `.prefab` 파일입니다. 검사와 생성 시 `hide`에는 숨길 기존 스킨 메시의 상대 경로, `shrink`에는 100으로 설정할 체형 키를 배열로 지정합니다. 생략하면 추천값을 사용하며 빈 배열은 해당 조정을 건너뜁니다. `adjustSkirt: false`로 드레스의 물리 보정을 끌 수 있습니다.
+경로는 `Assets/`로 시작하는 `.prefab` 파일입니다. 검사와 생성 시 `hide`에는 숨길 기존 스킨 메시의 상대 경로, `shrink`에는 100으로 설정할 체형 키를 배열로 지정합니다. 생략하면 추천값을 사용하며 빈 배열은 해당 조정을 건너뜁니다. `adjustSkirt: false`로 착석 보정을 끌 수 있습니다.
 
 ## 3D 아바타를 VSeeFace와 Warudo로 내보내기
 

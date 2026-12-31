@@ -19,7 +19,8 @@ namespace VccMcp.Editor
         internal const string Prefix = "3davatar_outfit_";
         const string Folder = "Assets/VCC-MCP/Outfits";
         internal const string Guide =
-            "For clothing call 3davatar_status and check outfit.available, outfit.shinano and outfit.examples. Use 3davatar_outfit_inspect with a prefab or instanceId and an outfit prefab made for that rig. " +
+            "For clothing check outfit.available in 3davatar_status. Optionally pass prefabQuery to find imported prefabs by name or folder. Search results do not imply compatibility. " +
+            "Use 3davatar_outfit_inspect with a prefab or instanceId and an outfit prefab made for that rig. " +
             "Review hidden renderers, shrink keys and adjustSkirt. Set adjustSkirt=false to retain the original physics. " +
             "3davatar_outfit_apply creates a separate prefab with Modular Avatar, without placing it or retaining the upload ID. " +
             "Call 3davatar_outfit_validate with the returned prefab and original outfit. Check clipping in motion and existing FX toggles separately.";
@@ -27,8 +28,7 @@ namespace VccMcp.Editor
         internal static Func<GameObject, GameObject, bool, JObject> Bind;
         internal static object Status => new { available = Bind != null, requirements = "Modular Avatar >=1.12.0 with NDMF",
             modularAvatar = UnityEditor.PackageManager.PackageInfo
-            .FindForAssetPath("Packages/nadena.dev.modular-avatar/package.json")?.version, output = Folder,
-            shinano = OutfitOptions.Find("Shinano", true), examples = OutfitOptions.Examples() };
+            .FindForAssetPath("Packages/nadena.dev.modular-avatar/package.json")?.version, output = Folder };
 
         static readonly object outfit = new { type = "string", description = "Corresponding outfit .prefab under Assets/" };
         static readonly object options = new
@@ -37,11 +37,11 @@ namespace VccMcp.Editor
             instanceId = new { type = "integer", description = "Scene avatar from 3davatar_status, omit for prefab" },
             outfit,
             hide = new { type = "array", items = new { type = "string" }, uniqueItems = true,
-                description = "Existing skinned renderer paths to disable. Omit for suggested Shinano clothes, [] keeps all." },
+                description = "Existing skinned renderer paths to disable. Omit for recommendations when available, [] keeps all." },
             shrink = new { type = "array", items = new { type = "string" }, uniqueItems = true,
-                description = "Body_base Shrink_* keys to set to 100. Omit for suggested keys, [] skips." },
+                description = "Keys from shrinkKeys to set to 100. Omit for suggested keys, [] skips." },
             adjustSkirt = new { type = "boolean",
-                description = "Tune front skirt PhysBones for sitting on the recognized Shinano Classical Dress. False retains author settings." }
+                description = "Tune front skirt PhysBones only when inspect reports skirtAvailable. False retains the original physics." }
         };
         internal static readonly object[] Catalog =
         {

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
@@ -13,17 +12,6 @@ namespace VccMcp.Editor
     // Rig-specific suggestions live here. A different body can still use explicit renderer paths.
     internal static class OutfitOptions
     {
-        // Search on demand, also after moving an imported product out of its default folder.
-        internal static string[] Find(string term, bool exact = false) =>
-            AssetDatabase.FindAssets("t:Prefab " + term, new[] { "Assets" })
-                .Select(AssetDatabase.GUIDToAssetPath).Where(p => p.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
-                .Where(p => exact ? string.Equals(Path.GetFileNameWithoutExtension(p), term, StringComparison.OrdinalIgnoreCase)
-                    : Path.GetFileNameWithoutExtension(p).StartsWith(term, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(p => p, StringComparer.Ordinal).ToArray();
-
-        internal static string[] Examples() => Find("ClassicalDress").Concat(Find("sinanotora22"))
-            .Concat(Find("Melty Phantasma_Shinano", true)).ToArray();
-
         static SkinnedMeshRenderer Body(GameObject root) => root.transform.Find("Body_base")?.GetComponent<SkinnedMeshRenderer>();
 
         static IEnumerable<string> Keys(SkinnedMeshRenderer body)
@@ -50,7 +38,7 @@ namespace VccMcp.Editor
             PrefabUtility.RecordPrefabInstancePropertyModifications(r);
         }
 
-        // Front chains 04..08 of the Shinano Classical Dress. Never guess from a generic skirt name.
+        // Only tune the known front chains. Other garments retain their authored physics.
         static VRCPhysBone[] Front(GameObject garment)
         {
             if (!garment.name.StartsWith("ClassicalDress", StringComparison.Ordinal) ||
@@ -64,13 +52,13 @@ namespace VccMcp.Editor
         internal static void Skirt(JObject plan, GameObject garment, bool? requested)
         {
             var front = Front(garment);
-            bool available = (string)plan["profile"] == "Shinano" && front != null && front.All(p =>
+            bool available = (bool)plan["presetMatched"] && front != null && front.All(p =>
                 p.limitType == VRCPhysBone.LimitType.Angle && Mathf.Approximately(p.maxAngleX, 40) &&
                 Mathf.Approximately(p.pull, .42f) && Mathf.Approximately(p.gravity, .02f));
             plan["skirtAvailable"] = available;
             plan["adjustSkirt"] = requested ?? available;
             if (!(bool)plan["adjustSkirt"]) return;
-            if (!available) throw new ArgumentException("착석 보정은 시나노용 Classical Dress의 기본 물리 설정에서만 사용할 수 있습니다.");
+            if (!available) throw new ArgumentException("이 조합의 치마 본이나 물리 설정은 착석 보정을 지원하지 않습니다. 보정을 끄고 다시 시도하세요.");
             for (int i = 0; i < front.Length; i++)
             {
                 var p = front[i];
@@ -114,7 +102,7 @@ namespace VccMcp.Editor
                 options.Add(path, r);
             }
             var keys = Keys(body).ToArray();
-            bool shinano = keys.Contains("Shrink_Shoulder") && keys.Contains("Shrink_Spine_1") &&
+            bool matchingBody = keys.Contains("Shrink_Shoulder") && keys.Contains("Shrink_Spine_1") &&
                 body.sharedMesh.GetBlendShapeIndex("Corset") >= 0 && copy.transform.Find("Body");
             var defaults = new List<string>();
             var adjustments = new List<string>();
@@ -126,7 +114,8 @@ namespace VccMcp.Editor
                 clothing.transform.Find("Dress") && clothing.transform.Find("Ribbon");
             bool melty = clothing.name.StartsWith("Melty Phantasma", StringComparison.Ordinal) &&
                 clothing.transform.Find("Parker") && clothing.transform.Find("Leotard");
-            if (shinano)
+            bool presetMatched = matchingBody && (dd || dress || melty);
+            if (presetMatched)
             {
                 defaults.AddRange(new[] { "Cloth_dress", "Cloth_skirt", "Cloth_sweater" }.Where(options.ContainsKey));
                 if (clothing.transform.Find("Boots") && options.ContainsKey("Cloth_boots")) defaults.Add("Cloth_boots");
@@ -157,7 +146,7 @@ namespace VccMcp.Editor
                 r.enabled = false;
                 PrefabUtility.RecordPrefabInstancePropertyModifications(r);
             }
-            bool releaseCorset = shinano && !dd && hide.Contains("Cloth_dress");
+            bool releaseCorset = presetMatched && !dd && hide.Contains("Cloth_dress");
             if (releaseCorset)
             {
                 SetShape(body, "Corset", 0);
@@ -168,7 +157,7 @@ namespace VccMcp.Editor
                 if (!keys.Contains(key)) throw new ArgumentException("사용할 수 없는 보정 키입니다. " + key);
                 SetShape(body, key, 100);
             }
-            return JObject.FromObject(new { profile = shinano ? "Shinano" : "Humanoid",
+            return JObject.FromObject(new { profile = "Humanoid", presetMatched,
                 renderers = options.Keys, hidden = hide, shrinkKeys = keys, shrink, releaseCorset, warnings });
         }
     }
