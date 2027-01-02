@@ -27,6 +27,15 @@ namespace VccMcp.Editor
         void OnInspectorUpdate() => Repaint();
         void OnEnable() => PackageUpdates.Refresh();
 
+        internal static string HeaderTitle
+        {
+            get
+            {
+                string version = PackageUpdates.Installed;
+                return string.IsNullOrEmpty(version) ? "VCC-MCP" : $"VCC-MCP  v{version}";
+            }
+        }
+
         void OnGUI()
         {
             if (McpServer.Tools == null)
@@ -40,7 +49,7 @@ namespace VccMcp.Editor
             bool running = McpServer.Running;
             var header = GUILayoutUtility.GetRect(0, 70, GUILayout.ExpandWidth(true));
             EditorGUI.DrawRect(header, new Color(.075f, .115f, .16f));
-            GUI.Label(new Rect(16, 9, 200, 30), "VCC-MCP", headingStyle);
+            GUI.Label(new Rect(16, 9, Mathf.Max(0, header.width - 130), 30), HeaderTitle, headingStyle);
             GUI.Label(new Rect(16, 38, 250, 20), McpServer.Tools.Title + "  /  " + Application.unityVersion, subtitle);
             var light = running ? new Color(.32f, .91f, .73f) : new Color(.74f, .76f, .8f);
             EditorGUI.DrawRect(new Rect(header.width - 101, 30, 8, 8), light);

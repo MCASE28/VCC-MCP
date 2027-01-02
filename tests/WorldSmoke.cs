@@ -41,6 +41,9 @@ namespace VccMcp.Editor
         public static void CheckSessionStartup()
         {
             CheckPackageUpdates();
+            if (string.IsNullOrEmpty(PackageUpdates.Installed) || VccMcpWindow.HeaderTitle != "VCC-MCP  v" + PackageUpdates.Installed)
+                throw new Exception("Missing installed version in panel header");
+            Debug.Log("VCC-TEST Header " + VccMcpWindow.HeaderTitle);
             if (!Application.isBatchMode || McpServer.Running)
                 throw new Exception("The batch test must start without a listener");
             string endpoint = McpServer.Endpoint;

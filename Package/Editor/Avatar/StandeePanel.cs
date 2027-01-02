@@ -7,7 +7,14 @@ namespace VccMcp.Editor
 {
     internal sealed class StandeePanel
     {
-        bool pair, flat;
+        static readonly string[] Modes = { "Half", "Full", "2D" };
+        static readonly string[] Help = {
+            "집기와 앉기만 움직입니다. 어깨부터 손까지 써서 물건을 집고, 걷기·뛰기·점프 중에는 선 자세를 유지합니다.",
+            "실제 움직임을 모두 구현합니다.",
+            "선택한 원화로 관절 없는 평면 아바타를 만듭니다."
+        };
+        StandeeMode mode = StandeeMode.Half;
+        bool pair;
         Texture2D front, back, sheet;
         string avatarName = "Standee", message;
         float height = 1.65f, eye = .89f, thicknessMM = 14, sway = .65f;
@@ -36,9 +43,13 @@ namespace VccMcp.Editor
         internal void Draw()
         {
             EditorGUILayout.LabelField("PC용 2D 양면 등신대", EditorStyles.boldLabel);
-            if (GUILayout.Button("등신대 자세 테스트")) StandeePoseWindow.Open();
-            flat = GUILayout.Toolbar(flat ? 1 : 0, new[] { "관절형 · 팔과 다리", "고정형 · 평면" }) == 1;
-            EditorGUILayout.HelpBox("배경이 투명한 전신 PNG를 사용하세요. 관절형은 양팔을 내리고 손과 몸통이 떨어진 정면·뒷면 원화가 적합합니다.", MessageType.Info);
+            var next = (StandeeMode)GUILayout.Toolbar((int)mode, Modes);
+            if (mode != next) { mode = next; message = null; drag = -1; }
+            bool flat = mode == StandeeMode.Flat;
+            EditorGUILayout.HelpBox(Help[(int)mode], MessageType.Info);
+            if (!flat && GUILayout.Button("등신대 자세 테스트")) StandeePoseWindow.Open();
+            EditorGUILayout.LabelField(flat ? "배경이 투명한 전신 PNG를 선택하세요." :
+                "양팔을 내리고 손과 몸통이 떨어진 투명 전신 PNG를 사용하세요.", EditorStyles.wordWrappedMiniLabel);
             EditorGUI.BeginChangeCheck();
             pair = GUILayout.Toolbar(pair ? 1 : 0, new[] { "시트 한 장", "앞뒤 두 장" }) == 1;
             if (pair) { front = Field("앞", front); back = Field("뒤", back); }
@@ -51,7 +62,7 @@ namespace VccMcp.Editor
             if (!flat)
             {
                 thicknessMM = EditorGUILayout.Slider("판 두께 (mm)", thicknessMM, 3, 40);
-                sway = EditorGUILayout.Slider("대기 흔들림", sway, 0, 1);
+                if (mode == StandeeMode.Full) sway = EditorGUILayout.Slider("대기 흔들림", sway, 0, 1);
                 handAngle = PlateAngle("손등", handAngle);
                 handBack = EditorGUILayout.Popup("손등에 쓸 원화", handBack, new[] { "앞면", "뒷면" });
                 footAngle = PlateAngle("발등", footAngle);
@@ -81,7 +92,7 @@ namespace VccMcp.Editor
                     try
                     {
                         using var input = Input();
-                        string path = input.Build(avatarName, height, eye, flat ? null : pins ?? input.Layout(),
+                        string path = input.Build(avatarName, height, eye, mode, pins,
                             thicknessMM / 1000, sway, handBack == 1, handAngle, footAngle, toeLengthRatio);
                         StandeeTools.Validate(path);
                         StandeeTools.Place(path);

@@ -31,7 +31,7 @@ namespace VccMcp.Editor
             "By default create a thin articulated PC standee, optional joint overrides, single-piece hands angled outward (handAngle defaults to 45 degrees, 0 front to 90 side). " +
             "Adjust footAngle separately for both shoes (default 35 degrees, 0 front to 90 side). Centre the ankle pins at the shoe openings. " +
             "Use toeLengthRatio (default 0.085 of height) for forward projection below the ankle. Zero keeps only foot rotation. " +
-            "Use rigged=false only for the original flat board. New assets only. " +
+            "Choose mode Full (default), Half (pickup and sitting, no stride or jump pose), or 2D (flat, no bones). Legacy rigged=false selects 2D. New assets only. " +
             "Validate the returned prefab path with " + ValidateTool + ". Check seams.connected, handDegrees and footDegrees on articulated rigs. " +
             "Check footDepthMeters, the ankle joins and sole heights at full stride, from the side and at both 45-degree views. " +
             "Keep shoulders, cuffs and joined hems connected even if the artwork needs to stretch locally. Keep intentional limb gaps. " +
@@ -53,9 +53,11 @@ namespace VccMcp.Editor
                 new { sheet, front, back, name = new { type = "string" },
                     height = new { type = "number", minimum = .5, maximum = 3, @default = 1.65 },
                     eye = new { type = "number", minimum = .5, maximum = .99, @default = .89, description = "Eye height / visible height" },
-                    rigged = new { type = "boolean", @default = true, description = "Humanoid plate. False keeps legacy static mode." },
+                    mode = new { type = "string", @enum = new[] { "Half", "Full", "2D" },
+                        description = "Full (default) uses normal locomotion. Half keeps pickup and sitting without walking, running or jump poses. 2D is a flat board without joints." },
+                    rigged = new { type = "boolean", description = "Legacy option. Omit with mode. True selects Full, false selects 2D." },
                     thickness = new { type = "number", minimum = .003, maximum = .04, @default = .014, description = "Plate thickness in metres" },
-                    sway = new { type = "number", minimum = 0, maximum = 1, @default = .65, description = "Small idle movement, 0 disables" },
+                    sway = new { type = "number", minimum = 0, maximum = 1, @default = .65, description = "Full only. Small idle movement, 0 disables" },
                     handAngle = new { type = "number", minimum = 0, maximum = 90, @default = DefaultHandAngle,
                         description = "Outward degrees of each hand plate, 0 faces front and 90 faces sideways" },
                     footAngle = new { type = "number", minimum = 0, maximum = 90, @default = DefaultFootAngle,
@@ -69,6 +71,22 @@ namespace VccMcp.Editor
             Tool(ValidateTool, "Check prefab components, geometry, textures and matching shoulder/cuff seams and continuous side walls. Inspect raised arms and moving poses separately.",
                 new { prefab = new { type = "string" } }, "prefab")
         };
+
+        static StandeeMode ReadMode(JObject args)
+        {
+            bool? rigged = (bool?)args["rigged"];
+            if (args["mode"] == null) return rigged == false ? StandeeMode.Flat : StandeeMode.Full;
+            var mode = ((string)args["mode"])?.ToLowerInvariant() switch
+            {
+                "full" => StandeeMode.Full,
+                "half" => StandeeMode.Half,
+                "2d" => StandeeMode.Flat,
+                _ => throw new ArgumentException("Expected mode Full, Half or 2D.")
+            };
+            if (rigged.HasValue && rigged.Value != (mode != StandeeMode.Flat))
+                throw new ArgumentException("Conflicting mode and rigged. Specify mode alone.");
+            return mode;
+        }
 
         internal static object Call(string tool, JObject args)
         {
@@ -91,10 +109,11 @@ namespace VccMcp.Editor
                         if (handBack != "front" && handBack != "back") throw new ArgumentException("Expected handBack front or back.");
                         if (args["toeLengthRatio"] is JToken toe && toe.Type != JTokenType.Integer && toe.Type != JTokenType.Float)
                             throw new ArgumentException("Expected numeric toeLengthRatio.");
-                        var layout = ((bool?)args["rigged"] ?? true) ? input.Layout() : null;
+                        var mode = ReadMode(args);
+                        var layout = mode == StandeeMode.Flat ? null : input.Layout();
                         layout?.Apply(args["joints"] as JObject);
                         string path = input.Build((string)args["name"], (float?)args["height"] ?? 1.65f, (float?)args["eye"] ?? .89f,
-                            layout, (float?)args["thickness"] ?? .014f, (float?)args["sway"] ?? .65f, handBack == "back",
+                            mode, layout, (float?)args["thickness"] ?? .014f, (float?)args["sway"] ?? .65f, handBack == "back",
                             (float?)args["handAngle"] ?? DefaultHandAngle, (float?)args["footAngle"] ?? DefaultFootAngle,
                             (float?)args["toeLengthRatio"] ?? DefaultToeLengthRatio);
                         var validation = Validate(path);
@@ -137,7 +156,7 @@ namespace VccMcp.Editor
                 throw new InvalidOperationException("Invalid standee components, material, mesh or viewpoint.");
             return new { height = mesh.bounds.size.y, eyeMeters = descriptor.ViewPosition.y,
                 triangles = mesh.triangles.Length / 3, texture = new[] { mat.mainTexture.width, mat.mainTexture.height },
-                rigged = false, scope = "Static checks only. Non-humanoid. Test in VRChat on PC." };
+                mode = "2D", rigged = false, bones = 0, scope = "Static checks only. Non-humanoid. Test in VRChat on PC." };
         }
 
         static object ValidateRig(GameObject go, VRCAvatarDescriptor descriptor)
@@ -218,12 +237,21 @@ namespace VccMcp.Editor
             }
             var texture = renderer.sharedMaterials[0].mainTexture;
             var seams = CheckSeams(mesh, positions, weights, id("LeftHand"), id("RightHand"));
-            return new { rigged = true, humanoid = true, bones = bones.Length, seams,
+            bool half = animator.avatar.name == StandeeHalf.AvatarName;
+            var layers = descriptor.baseAnimationLayers;
+            bool idle = descriptor.customizeAnimationLayers && Array.Exists(layers, layer =>
+                layer.type == VRCAvatarDescriptor.AnimLayerType.Additive && !layer.isDefault &&
+                    layer.animatorController && layer.animatorController.animationClips.Length > 0);
+            if (half && (!descriptor.customizeAnimationLayers || descriptor.autoFootsteps || idle ||
+                !Array.Exists(layers, layer => layer.type == VRCAvatarDescriptor.AnimLayerType.Base && !layer.isDefault &&
+                    layer.animatorController && layer.animatorController.animationClips.Length == 2)))
+                throw new InvalidOperationException("Half requires a standing and sitting controller without auto-footsteps.");
+            return new { mode = half ? "Half" : "Full", rigged = true, humanoid = true, bones = bones.Length, seams,
                 handDegrees = Math.Round(handAngle.Value, 2), footDegrees = Math.Round(footAngle.Value, 2), fingerBones = 0,
                 footDepthMeters = new { left = leftDepth, right = rightDepth },
                 thickness = depth, handThickness = handDepth, height = mesh.bounds.size.y, eyeMeters = descriptor.ViewPosition.y,
                 hipMeters = renderer.rootBone.localPosition.y, triangles = mesh.triangles.Length / 3,
-                texture = new[] { texture.width, texture.height }, idle = descriptor.customizeAnimationLayers,
+                texture = new[] { texture.width, texture.height }, idle,
                 scope = "Prefab checks only. Review T-pose, walk, run, pickup and sit. Verify VRChat IK on PC." };
         }
 

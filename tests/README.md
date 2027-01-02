@@ -4,6 +4,8 @@
 
 ## 로컬 검증
 
+Avatars의 `StandeeSmoke.Run`과 Worlds의 `WorldSmoke.CheckSessionStartup`에서 제어판 제목의 버전이 설치된 패키지와 일치하는지 검사합니다. Unity에서 제어판 폭을 410px로 줄이고 제작 탭과 서버 탭을 오가며 버전과 서버 상태가 겹치지 않는지 확인합니다.
+
 `python scripts/build.py --archive-only`로 ZIP만 만듭니다. 이 모드는 아직 배포하지 않은 버전을 index.json에 추가하지 않습니다. 설치용 ZIP에 포함되는 비텍스트 파일은 `Samples~/Navi/sheet.png` 하나입니다.
 
 ### 아바타 테스트
@@ -14,7 +16,11 @@
 4. 로그에서 `[RigSmoke] PASS`, `[StandeeSmoke] PASS`와 종료 코드 0을 확인합니다. 아바타 제어판의 두 줄 메뉴, 서버의 실제 HTTP 초기화와 가이드, 명시적인 `prefabQuery` 검색과 선택 상태 유지, 2D 도구 4개와 3D 도구 12개 노출, 잘못된 입력 및 월드 도구 거부, 원화 두 입력 방식, 고정형 생성과 내보내기, 관절형의 3D 변환 거부를 검사합니다.
 5. `RigSmoke`는 SDK의 `AnalyzeIK`와 `proxy_idle`, `proxy_tpose`, `proxy_walk_forward`, `proxy_run_forward`, `proxy_stand_point`, `proxy_sit`을 사용합니다. 단일 프레임인 SDK 자세와 별개로, 미리보기의 T 포즈·좌우 어깨 단독 회전·걷기·뛰기·양손 각각 집기·앉기와 복귀를 33개 시점씩 검사합니다. `BakeMesh`로 변형된 접합점 사이가 0.1 mm 이상 벌어지거나 보폭, 손과 큐브 접촉, 무릎 굽힘, 시작 자세 복귀 조건이 깨지면 실패합니다. 원화의 투명 영역은 [관절이 벌어질 때의 작업 기준](../README.md#관절이-벌어질-때의-작업-기준)에 따라 앞뒤와 옆에서 별도로 확인합니다. SDK에서 내부 함수나 샘플 위치가 바뀌면 테스트 경로를 확인하세요.
 6. 프로젝트 루트의 `hands.png`는 왼쪽부터 35°·45°·55°이며 위는 정면, 아래는 측면입니다. `rig-preview.png`에서는 앞·사선·옆·뒤와 손 확대, 대기·팔 뻗기·착석을 확인합니다. `hands-default.png`는 기본값에서 양손과 측면 손등을 확대해 보여줍니다. `preview.png`와 `Navi.unitypackage`는 고정형 결과입니다.
-7. 에디터 종료 후 같은 테스트 프로젝트에서 `-executeMethod RigSmoke.Reload`를 실행합니다. `rig-test.json`에 기록된 프리팹을 새 세션에서 불러와 자세와 애니메이션을 다시 검사하고 `[RigSmoke] Reopened prefab PASS`를 확인합니다.
+7. 에디터 종료 후 같은 테스트 프로젝트에서 `-executeMethod RigSmoke.Reload`를 실행합니다. `rig-test.json`에 기록된 Full과 Half 프리팹을 새 세션에서 불러와 자세와 애니메이션을 다시 검사하고 `[RigSmoke] Reopened prefab PASS`를 확인합니다.
+
+메뉴는 **Half / Full / 2D** 순서로 표시하며 처음에는 Half가 선택됩니다. 기존 MCP 호출은 모드를 생략하면 Full로, `rigged: false`를 지정하면 2D로 생성됩니다. Half는 걷기·뛰기의 33개 시점에서 모든 정점이 제자리에 있는지, 양쪽 집기와 착석 검사가 Full과 동일하게 통과하는지 확인합니다. `[Half] Controller PASS`는 별도 Animator 재생 검사입니다. 공중에서 선 자세 유지, 착석과 지상에서 몸 낮추기, 일어서기, 손 추적 설정을 확인합니다. `half-preview.png`는 자세 테스트의 이동·집기·착석 순입니다.
+
+PC용 VRChat Build & Test에서는 걷기·뛰기·점프 때 발이 교차하지 않는지, 좌우 손으로 물건을 집을 수 있는지, 기본 의자에 앉고 일어서는지 확인합니다. 별도 컨트롤러를 쓰는 월드 의자는 구분해 기록합니다.
 
 손발 회귀 검사는 MCP 기본값(손 45°, 발 35°, 앞코 돌출 8.5%), 범위 밖의 입력 거부, 0°·45°·90° 조합과 돌출 길이 0·8.5·14%를 포함합니다. 발목 위치를 옮긴 뒤 발등 회전, 앞코와 뒤꿈치의 방향, 정면 폭, 밑창 높이와 종아리 위치를 비교합니다. 걷기·뛰기에서 발이 0.1 mm 넘게 바닥을 뚫거나 걷기에서 두 발이 모두 바닥에서 0.1 mm 이상 뜨면 실패합니다. **등신대 자세 테스트 → 발 확대**에서 걷기 0%의 좌우 −48°·48°와 양쪽 측면을 확인하세요.
 

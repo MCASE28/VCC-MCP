@@ -164,6 +164,14 @@ internal static class RigSmoke
 
     internal static void Check(string sheet, JObject inspection)
     {
+        Call("2davatar_build", new {sheet, name = "Bad", mode = "unknown"}, true);
+        Call("2davatar_build", new {sheet, name = "Bad", mode = "Half", rigged = false}, true);
+        var half = Call("2davatar_build", new {sheet, name = "HalfTest", mode = "Half"});
+        string halfPath = (string)half["prefab"];
+        var halfReport = Call("2davatar_validate", new {prefab = halfPath});
+        Verify((string)halfReport["mode"] == "Half" && !(bool)halfReport["idle"] &&
+            (bool)halfReport["seams"]["connected"], "Half report");
+        CheckHalf(halfPath);
         Call("2davatar_build", new {sheet, name = "Bad", joints = new { leftWrist = new[] { .1f, .5f } } }, true);
         Call("2davatar_build", new {sheet, name = "Bad", thickness = 0}, true);
         Call("2davatar_build", new {sheet, name = "Bad", handAngle = 91}, true);
@@ -179,7 +187,7 @@ internal static class RigSmoke
         var result = Call("2davatar_build", new {sheet, name = "RigTest"});
         string path = (string)result["prefab"];
         var report = Call("2davatar_validate", new {prefab = path});
-        Verify((bool)report["humanoid"] && (int)report["bones"] == 19 && (int)report["fingerBones"] == 0 &&
+        Verify((string)report["mode"] == "Full" && (bool)report["humanoid"] && (int)report["bones"] == 19 && (int)report["fingerBones"] == 0 &&
             (bool)report["idle"] && Mathf.Abs((float)report["handDegrees"]-45f) < .02f &&
             Mathf.Abs((float)report["footDegrees"]-35f) < .02f &&
             (float)report["footDepthMeters"]["left"] > .085f * (float)report["height"] &&
@@ -187,7 +195,7 @@ internal static class RigSmoke
             (bool)report["seams"]["connected"] && (bool)report["seams"]["sideWalls"], "Rig report");
         Call("3davatar_export", new {prefab = path, author = "Fixture", target = "both"}, true);
         CheckPose(path, (float)report["height"], (float)inspection["joints"]["leftWrist"][1]);
-        File.WriteAllText("rig-test.json", new JObject {["path"] = path, ["height"] = report["height"],
+        File.WriteAllText("rig-test.json", new JObject {["path"] = path, ["halfPath"] = halfPath, ["height"] = report["height"],
             ["wristY"] = inspection["joints"]["leftWrist"][1]}.ToString());
     }
 
@@ -201,6 +209,7 @@ internal static class RigSmoke
         UnityEditor.SceneManagement.EditorSceneManager.NewScene(
             UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
         CheckPose(path, (float)saved["height"], (float)saved["wristY"]);
+        CheckHalf((string)saved["halfPath"]);
         Debug.Log("[RigSmoke] Reopened prefab PASS");
     }
 
@@ -222,7 +231,7 @@ internal static class RigSmoke
 
     // The SDK proxy assets include single-frame poses. Exercise full cycles
     // separately, including both grip directions and all intermediate samples.
-    internal static void CheckCycles(GameObject prefab)
+    internal static void CheckCycles(GameObject prefab, bool half = false)
     {
         Verify(Application.isBatchMode, "Disposable batch project only");
         var go = Object.Instantiate(prefab);
@@ -296,6 +305,9 @@ internal static class RigSmoke
                     foreach (var pair in pairs)
                         worst = Mathf.Max(worst, Vector3.Distance(verts[pair.a], verts[pair.b]));
                     if (i == 0) start = verts.ToArray();
+                    if (half && (test == "Walk" || test == "Run"))
+                        for (int j = 0; j < verts.Count; j++)
+                            Verify((verts[j] - start[j]).sqrMagnitude < 1e-8f, "Half changed during " + test);
                     if (i == 32)
                         for (int j = 0; j < p.Length; ++j)
                             Verify((verts[j] - start[j]).sqrMagnitude < 1e-8f, "Cycle does not return to start");
@@ -331,13 +343,103 @@ internal static class RigSmoke
                     }
                     count++;
                 }
-                if (test == "Walk" || test == "Run")
+                if (!half && (test == "Walk" || test == "Run"))
                     Verify(forward > .1f * h && backward < -.1f * h && maxLift > (test == "Walk" ? .035f : .10f) * h, "Stride");
             }
             Verify(worst < .0001f, "Detached joint");
             Debug.Log($"[RigSmoke] {prefab.name} T/shoulder/walk/run/left+right pickup/sit PASS {count} samples, {pairs.Count} seam pairs, max gap {1000*worst:F4} mm");
         }
         finally { Object.DestroyImmediate(frame); Object.DestroyImmediate(go); }
+    }
+
+    static void CheckHalf(string path)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        CheckCycles(prefab, true);
+        RenderHalf(prefab);
+        var go = Object.Instantiate(prefab);
+        var graph = PlayableGraph.Create("Half locomotion");
+        try
+        {
+            var animator = go.GetComponent<Animator>();
+            var descriptor = go.GetComponent<VRCAvatarDescriptor>();
+            var controller = (AnimatorController)descriptor.baseAnimationLayers.Single(l =>
+                l.type == VRCAvatarDescriptor.AnimLayerType.Base).animatorController;
+            var additive = descriptor.baseAnimationLayers.Single(l => l.type == VRCAvatarDescriptor.AnimLayerType.Additive);
+            Verify(!additive.isDefault && additive.animatorController && additive.animatorController.animationClips.Length == 0 &&
+                !descriptor.autoFootsteps && descriptor.specialAnimationLayers.All(l => l.isDefault) &&
+                controller && controller.animationClips.Length == 2 && controller.animationClips.All(c => c.humanMotion) &&
+                !controller.parameters.Any(p => p.name.StartsWith("Velocity")), "Half layers");
+            foreach (var state in controller.layers[0].stateMachine.states)
+            {
+                var ik = state.state.behaviours.OfType<VRCAnimatorTrackingControl>().Single();
+                const VRC.SDKBase.VRC_AnimatorTrackingControl.TrackingType tracking = VRC.SDKBase.VRC_AnimatorTrackingControl.TrackingType.Tracking;
+                Verify(ik.trackingLeftHand == tracking && ik.trackingRightHand == tracking &&
+                    ik.trackingHip == VRC.SDKBase.VRC_AnimatorTrackingControl.TrackingType.Animation, "Half pickup tracking");
+            }
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+            var output = AnimationPlayableOutput.Create(graph, "Half", animator);
+            var play = AnimatorControllerPlayable.Create(graph, controller);
+            output.SetSourcePlayable(play);
+            graph.Play();
+            Vector3 P(Bone b) => animator.GetBoneTransform(b).position;
+            float Bend() => Vector3.Angle(P(Bone.LeftLowerLeg)-P(Bone.LeftUpperLeg), P(Bone.LeftFoot)-P(Bone.LeftLowerLeg));
+            void Sample(bool seated, bool grounded, float upright, string expected)
+            {
+                play.SetBool("Seated", seated);
+                play.SetBool("Grounded", grounded);
+                play.SetFloat("Upright", upright);
+                for (int i = 0; i < 24; i++) graph.Evaluate(1f / 60f);
+                Debug.Log($"[Half] {expected} knee={Bend():F1} hip={P(Bone.Hips):F3} foot={P(Bone.LeftFoot):F3} hand={P(Bone.LeftHand):F3}");
+                Verify(play.GetCurrentAnimatorStateInfo(0).IsName(expected), "Half transition to " + expected);
+            }
+            Sample(false, true, 1, "Stand");
+            float hip = P(Bone.Hips).y;
+            var foot = P(Bone.LeftFoot);
+            Verify(Bend() < 25 && P(Bone.LeftHand).y < P(Bone.LeftUpperArm).y - .2f, "Half neutral stance");
+            Sample(false, false, .4f, "Stand");
+            Verify(Vector3.Distance(foot, P(Bone.LeftFoot)) < .0001f, "Unexpected jump motion");
+            Sample(true, false, 1, "Sit");
+            Verify(Bend() > 60 && Bend() < 120 && P(Bone.Hips).y < hip - .18f, "Half seated posture");
+            Sample(false, true, 1, "Stand");
+            Sample(false, true, .45f, "Sit");
+            Sample(false, true, .6f, "Sit");
+            Sample(false, true, 1, "Stand");
+            Verify(Vector3.Distance(foot, P(Bone.LeftFoot)) < .0001f, "Half did not return to rest");
+            Debug.Log("[Half] Controller PASS");
+        }
+        finally { graph.Destroy(); Object.DestroyImmediate(go); }
+    }
+
+    static void RenderHalf(GameObject prefab)
+    {
+        var type = Type.GetType("VccMcp.Editor.StandeePreview, VccMcp.Avatar.Editor", true);
+        using var preview = (IDisposable)Activator.CreateInstance(type, new object[] { prefab });
+        var render = type.GetMethod("Render", BindingFlags.Instance | BindingFlags.NonPublic);
+        var poseType = render.GetParameters()[1].ParameterType;
+        const int width = 408, height = 680;
+        var image = new Texture2D(width * 3, height, TextureFormat.RGB24, false);
+        var previous = RenderTexture.active;
+        var target = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default, 4);
+        try
+        {
+            int i = 0;
+            foreach (var (pose, angle) in new[] { ("Walk", 0f), ("Pickup", -42f), ("Sit", 51f) })
+            {
+                render.Invoke(preview, new object[] { target, Enum.Parse(poseType, pose), .5f, false, angle, 5f, 1.12f });
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, width, height), width * i++, 0);
+                RenderTexture.active = previous;
+            }
+            File.WriteAllBytes("half-preview.png", image.EncodeToPNG());
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Object.DestroyImmediate(image);
+        }
     }
 
     static void CheckPose(string path, float height, float wristY)

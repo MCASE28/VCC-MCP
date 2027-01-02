@@ -33,7 +33,7 @@ namespace VccMcp.Editor
             return t;
         }
 
-        internal StandeeRig(GameObject root, string folder, StandeeLayout pins, float height, float width)
+        internal StandeeRig(GameObject root, string folder, StandeeLayout pins, float height, float width, StandeeMode mode)
         {
             layout = pins;
             Height = height;
@@ -85,8 +85,9 @@ namespace VccMcp.Editor
                 if (avatar) UnityEngine.Object.DestroyImmediate(avatar);
                 throw new InvalidOperationException("Humanoid 생성 실패. 관절 표시와 원화 비율을 확인하세요.");
             }
-            avatar.name = "StandeeHumanoid";
-            AssetDatabase.CreateAsset(avatar, folder + "/Humanoid.asset");
+            // Unity derives an imported Avatar's name from its asset filename.
+            string assetName = mode == StandeeMode.Half ? StandeeHalf.AvatarName : "Humanoid";
+            AssetDatabase.CreateAsset(avatar, folder + "/" + assetName + ".asset");
             root.AddComponent<Animator>().avatar = avatar;
             foreach (int s in StandeeLayout.Sides)
             {
@@ -179,9 +180,22 @@ namespace VccMcp.Editor
             return Mix(side + "LowerLeg", side + "Foot", (layout.Y(s, Pin.Ankle) + .015f - y) / .03f);
         }
 
-        internal static void Idle(VRCAvatarDescriptor descriptor, string folder, float strength)
+        internal static void ConfigureMotion(VRCAvatarDescriptor descriptor, string folder, float strength, StandeeMode mode)
         {
-            if (strength <= 0) return;
+            bool half = mode == StandeeMode.Half;
+            if (!half && strength <= 0) return;
+            var locomotion = half ? StandeeHalf.Create(descriptor, folder) : null;
+            var additive = half ? StandeeHalf.NoSway(folder) : Idle(folder, strength);
+            VRCAvatarDescriptor.CustomAnimLayer Slot(Layer type, AnimatorController controller = null) =>
+                new VRCAvatarDescriptor.CustomAnimLayer { type = type, isDefault = !controller, animatorController = controller };
+            descriptor.customizeAnimationLayers = true;
+            descriptor.baseAnimationLayers = new[] { Slot(Layer.Base, locomotion), Slot(Layer.Additive, additive),
+                Slot(Layer.Gesture), Slot(Layer.Action), Slot(Layer.FX) };
+            descriptor.specialAnimationLayers = new[] { Slot(Layer.Sitting), Slot(Layer.TPose), Slot(Layer.IKPose) };
+        }
+
+        static AnimatorController Idle(string folder, float strength)
+        {
             // Tiny muscle deltas only. Never take over the Base locomotion, IK or Sitting controllers.
             var clip = new AnimationClip { name = "StandeeIdle", frameRate = 30 };
             void Sway(string muscle, float amplitude)
@@ -225,11 +239,7 @@ namespace VccMcp.Editor
             resume.AddCondition(AnimatorConditionMode.Less, .08f, "VelocityMagnitude");
             foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(path))
                 if (asset) AssetDatabase.SaveAssetIfDirty(asset);
-            VRCAvatarDescriptor.CustomAnimLayer Slot(Layer type) => new VRCAvatarDescriptor.CustomAnimLayer
-                { type = type, isDefault = type != Layer.Additive, animatorController = type == Layer.Additive ? controller : null };
-            descriptor.customizeAnimationLayers = true;
-            descriptor.baseAnimationLayers = new[] { Slot(Layer.Base), Slot(Layer.Additive), Slot(Layer.Gesture), Slot(Layer.Action), Slot(Layer.FX) };
-            descriptor.specialAnimationLayers = new[] { Slot(Layer.Sitting), Slot(Layer.TPose), Slot(Layer.IKPose) };
+            return controller;
         }
     }
 }

@@ -20,6 +20,7 @@ namespace VccMcp.Editor
         readonly Vector3[] palmNormal = new Vector3[2];
         readonly Bounds[] shoes = new Bounds[2];
         internal float Height { get; }
+        internal bool Half => animator.avatar.name == StandeeHalf.AvatarName;
         internal Vector3 FeetCenter => (T(Bone.LeftFoot).position + T(Bone.RightFoot).position
             + Vector3.forward * (shoes[0].center.z + shoes[1].center.z)) * .5f;
         internal float FootDepth => Mathf.Max(shoes[0].size.z, shoes[1].size.z);
@@ -78,7 +79,7 @@ namespace VccMcp.Editor
             float t = Mathf.Min(cycle, 1 - cycle) * 2;
             if (pose == Pose.Walk || pose == Pose.Run)
             {
-                Stride(cycle, pose == Pose.Run);
+                if (!Half) Stride(cycle, pose == Pose.Run);
                 return;
             }
             if (pose == Pose.Pickup)

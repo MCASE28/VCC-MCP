@@ -118,6 +118,7 @@ public static class StandeeSmoke
                 Require((guide + tools).IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0, "Sample-specific instructions");
             var names = tools.Select(t => (string)t["name"]).ToArray();
             var build = tools.Single(t => (string)t["name"] == "2davatar_build")["inputSchema"]["properties"];
+            Require(build["mode"]["enum"].Values<string>().SequenceEqual(new[] { "Half", "Full", "2D" }), "Mode selector");
             var foot = build["footAngle"];
             Require((string)foot["type"] == "number" && (float)foot["minimum"] == 0 && (float)foot["maximum"] == 90 &&
                 (float)foot["default"] == 35 && (float)build["handAngle"]["default"] == 45, "Plate angle schema");
@@ -147,10 +148,16 @@ public static class StandeeSmoke
             Call("3davatar_outfit_validate", new { prefab = "Assets/VCC-MCP/Outfits/../bad.prefab", outfit = "bad" }, true);
             if (onlyExtension) { conversionTest(); return; }
             var window = Type.GetType("VccMcp.Editor.StandeePanel, VccMcp.Avatar.Editor", true);
+            Require(((string[])window.GetField("Modes", Flags).GetValue(null)).SequenceEqual(new[] {"Half","Full","2D"}) &&
+                window.GetField("mode", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(Activator.CreateInstance(window)).ToString() == "Half",
+                "Panel order or default");
             Require(window.GetMethod("ImportSample", Flags) == null, "The control panel must not import a sample.");
             var status = Call("2davatar_status", new {});
             var updates = Server.Assembly.GetType("VccMcp.Editor.PackageUpdates", true);
             Require((string)status["package"]["installed"] == (string)init["result"]["serverInfo"]["version"], "Version mismatch");
+            var panelTitle = Server.Assembly.GetType("VccMcp.Editor.VccMcpWindow", true).GetProperty("HeaderTitle", Flags);
+            Require((string)panelTitle.GetValue(null) == "VCC-MCP  v" + status["package"]["installed"], "Installed version in panel header");
+            Debug.Log("[StandeeSmoke] Header " + panelTitle.GetValue(null));
             var versions = new JObject();
             foreach (var version in new[] { "0.4.9", "0.4.10", "0.5.0-beta.1", "1.0.0" })
                 versions[version] = JObject.FromObject(new { version, unity = version == "1.0.0" ? "6000.0" : "2022.3" });
@@ -173,7 +180,7 @@ public static class StandeeSmoke
             Call("2davatar_inspect", new { sheet = Input, back = Input }, true);
             Call("2davatar_build", new { sheet = Input, name = "Bad", height = 0 }, true);
             RigSmoke.Check(Input, inspection);
-            var result = Call("2davatar_build", new { sheet = Input, rigged = false, name = "Navi", height = 1.65, eye = .89, place = true });
+            var result = Call("2davatar_build", new { sheet = Input, mode = "2D", name = "Navi", height = 1.65, eye = .89, place = true });
             string path = (string)result["prefab"];
             var selection = Selection.activeObject;
             var match = Call("3davatar_status", new { prefabQuery = path.ToUpperInvariant().Replace('/', '\\') })["prefabs"];
@@ -184,7 +191,8 @@ public static class StandeeSmoke
             Call("3davatar_export", new { prefab = path, author = "Test" }, true);
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             var mesh = prefab.GetComponentInChildren<MeshFilter>().sharedMesh;
-            Require((int)check["triangles"] == 4 && mesh.vertices.All(v => v.z == 0f)
+            Require((string)check["mode"] == "2D" && !prefab.GetComponent<Animator>().avatar && !prefab.transform.Find("Hips")
+                && (int)check["triangles"] == 4 && mesh.vertices.All(v => v.z == 0f)
                 && !prefab.GetComponentInChildren<SkinnedMeshRenderer>(), "Expected a flat two-sided standee");
             Require(Mathf.Abs((float)check["eyeMeters"] - 1.4685f) < .001f, "View height");
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();

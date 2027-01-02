@@ -9,6 +9,8 @@ using Object = UnityEngine.Object;
 
 namespace VccMcp.Editor
 {
+    internal enum StandeeMode { Half, Full, Flat }
+
     // Inputs are read from disk so source texture import settings never change.
     internal sealed class Standee : IDisposable
     {
@@ -112,7 +114,7 @@ namespace VccMcp.Editor
                 throw new InvalidOperationException("Output directory cannot be a link.");
         }
 
-        public string Build(string name, float height, float eye, StandeeLayout layout, float thickness, float sway, bool rearHands,
+        public string Build(string name, float height, float eye, StandeeMode mode, StandeeLayout pins, float thickness, float sway, bool rearHands,
             float handAngle, float footAngle = StandeeTools.DefaultFootAngle,
             float toeLengthRatio = StandeeTools.DefaultToeLengthRatio)
         {
@@ -125,6 +127,7 @@ namespace VccMcp.Editor
                 throw new ArgumentException("Use 1–48 letters, digits, _ or -.");
             if (!(height >= .5f && height <= 3 && eye >= .5f && eye <= .99f))
                 throw new ArgumentException("Height must be 0.5–3 m, eye ratio 0.5–0.99.");
+            var layout = mode == StandeeMode.Flat ? null : pins ?? Layout();
             if (layout != null)
             {
                 layout.Validate();
@@ -207,7 +210,7 @@ namespace VccMcp.Editor
                 }
                 else
                 {
-                    var rig = new StandeeRig(root, folder, layout, height, height * Aspect);
+                    var rig = new StandeeRig(root, folder, layout, height, height * Aspect, mode);
                     float w = mat.mainTexture.width, h = mat.mainTexture.height;
                     Rect UV(RectInt r, int offset) => new Rect(offset / w, Padding / h, r.width / w, r.height / h);
                     var board = new StandeeBoard(layout, rig, new StandeeMask(front, a, false),
@@ -217,7 +220,7 @@ namespace VccMcp.Editor
                 }
                 var avatar = root.AddComponent<VRCAvatarDescriptor>();
                 avatar.ViewPosition = new Vector3(0, height * eye, .04f);
-                if (layout != null) StandeeRig.Idle(avatar, folder, sway);
+                if (layout != null) StandeeRig.ConfigureMotion(avatar, folder, sway, mode);
                 if (!root.GetComponent<PipelineManager>()) root.AddComponent<PipelineManager>();
                 string prefab = folder + "/" + name + ".prefab";
                 if (!PrefabUtility.SaveAsPrefabAsset(root, prefab)) throw new IOException("Prefab creation failed.");

@@ -197,6 +197,7 @@ namespace VccMcp.Editor
                 EditorGUILayout.HelpBox("프리팹 파일 또는 씬의 등신대를 끌어오세요. 저장된 프리팹을 별도 공간에서 검사합니다.", MessageType.Info);
                 return;
             }
+            bool half = asset.GetComponent<Animator>()?.avatar?.name == StandeeHalf.AvatarName;
             var mode = (Pose)GUILayout.Toolbar((int)pose, StandeeMotion.Names);
             if (mode != pose)
             {
@@ -207,6 +208,8 @@ namespace VccMcp.Editor
                 phase = pose == Pose.Walk || pose == Pose.Run ? 0 : .5f;
                 zoom = 1;
             }
+            if (half && (pose == Pose.Walk || pose == Pose.Run))
+                EditorGUILayout.HelpBox("Half는 보폭 없이 선 자세로 이동합니다. 제자리 검사에서는 그림이 멈춰 보입니다.", MessageType.Info);
             if (pose == Pose.T)
             {
                 int side = GUILayout.Toolbar(shoulder, new[] { "양팔", "왼쪽 어깨만", "오른쪽 어깨만" });
